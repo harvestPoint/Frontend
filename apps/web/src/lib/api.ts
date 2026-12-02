@@ -29,6 +29,9 @@ export interface Lote {
   variedade: string;
   area_ha: number;
   area?: number;
+  /** área de plantio desenhada no mapa: pontos [latitude, longitude] */
+  contorno?: Ponto[] | null;
+  area_contorno_ha?: number | null;
   data_plantio: string | null;
   data_fim_ciclo?: string | null;
   sensor_vinculado: string | null;
@@ -52,6 +55,11 @@ export interface Sensor {
   lote_nome?: string;
   propriedade?: string;
   status: string;
+  /** ponto exato do kit no mapa (null = ainda não marcado, aparece no centro do lote) */
+  latitude?: number | null;
+  longitude?: number | null;
+  /** só na resposta de salvarPosicaoSensor: se o ponto caiu dentro da área desenhada do lote */
+  dentro_do_lote?: boolean | null;
   ultima_temperatura?: number | null;
   ultima_umidade?: number | null;
   ultima_leitura_em?: string | null;
@@ -67,6 +75,8 @@ export interface Leitura {
   lote_nome?: string;
   propriedade?: string;
   cultura?: string;
+  /** faixa ideal da cultura do lote (null se o lote não tem cultura) */
+  faixa?: import('./faixa').Faixa | null;
   temperatura: number;
   umidade: number;
   data_hora: string;
@@ -85,7 +95,14 @@ export interface Alerta {
   mensagem: string;
   data_hora: string;
   resolvido: boolean;
+  /** Preenchidos quando o alerta é resolvido pelo popup (como foi resolvido) */
+  resolvido_em?: string | null;
+  resolucao_acao?: string | null;
+  resolucao_descricao?: string | null;
+  resolvido_por?: string | null;
 }
+
+export interface ResolucaoAlerta { acao: string; descricao: string; }
 
 export interface Recomendacao {
   id: number;
@@ -101,13 +118,6 @@ export interface Recomendacao {
   dias_decorridos?: number;
   ciclo_medio_dias?: number;
   dias_restantes?: number;
-  modelo_ml?: {
-    versao: string;
-    grau_brix_estimado: number;
-    qualidade_safra: string;
-    risco_fitossanitario: string;
-    gdd_acumulado: number;
-  };
 }
 
 export interface Propriedade {
@@ -119,8 +129,14 @@ export interface Propriedade {
   latitude: number;
   longitude: number;
   area_total: number;
+  /** formato real desenhado no mapa: pontos [latitude, longitude] */
+  contorno?: Ponto[] | null;
+  area_contorno_ha?: number | null;
   total_lotes?: number;
 }
+
+/** ponto do mapa: [latitude, longitude] */
+export type Ponto = [number, number];
 
 export interface Cultura {
   id: number;
@@ -207,6 +223,8 @@ export function setSelectedPropriedadeId(id: number | null): void {
 export const api = axios.create({
   baseURL: '/api',
   headers: { 'Content-Type': 'application/json' },
+  // sem limite, uma requisição presa deixava a tela carregando para sempre
+  timeout: 30000,
 });
 
 api.interceptors.request.use((config) => {
@@ -215,6 +233,19 @@ api.interceptors.request.use((config) => {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
+});
+
+/** Avisado quando o servidor recusa o token (sessão expirada ou encerrada em outro lugar). */
+export const EVENTO_SESSAO_EXPIRADA = 'hp-sessao-expirada';
+
+api.interceptors.response.use(undefined, (err: AxiosError) => {
+  const url = err.config?.url ?? '';
+  // 401 no login é "senha errada", não sessão expirada
+  if (err.response?.status === 401 && getToken() && !url.startsWith('/auth/login')) {
+    setToken(null);
+    window.dispatchEvent(new Event(EVENTO_SESSAO_EXPIRADA));
+  }
+  return Promise.reject(err);
 });
 
 /**
@@ -228,18 +259,21 @@ export function readApiError(err: unknown): ApiError & { status?: number } {
   // Sem resposta = o backend nem foi alcançado
   if (!resp) {
     return {
-      message: 'Não consegui falar com o servidor. Confira se o backend (Rails) está rodando na porta 3333.',
+      message: import.meta.env.DEV
+        ? 'Não consegui falar com o servidor. Confira se o backend (Rails) está rodando na porta 3333.'
+        : 'Não consegui falar com o servidor. Verifique sua conexão e tente de novo.',
     };
   }
 
   const body = typeof resp.data === 'object' && resp.data ? resp.data : ({} as ApiError & { exception?: string });
   if (body.message) return { ...body, status: resp.status };
 
-  // Resposta sem "message" (ex.: erro 500 do Rails): monta uma explicação útil
-  const detalhe = body.exception || body.error || '';
+  // Resposta sem "message" (ex.: erro 500 do Rails): monta uma explicação útil.
+  // O texto da exceção só aparece em desenvolvimento.
+  const detalhe = import.meta.env.DEV ? body.exception || body.error || '' : '';
   const message =
     resp.status >= 500
-      ? `Erro interno do servidor (${resp.status})${detalhe ? `: ${detalhe}` : ''}. Veja o terminal do Rails para o motivo.`
+      ? `Erro interno do servidor (${resp.status})${detalhe ? `: ${detalhe}` : ''}.${import.meta.env.DEV ? ' Veja o terminal do Rails para o motivo.' : ' Tente de novo em instantes.'}`
       : `O servidor recusou a requisição (${resp.status})${detalhe ? `: ${detalhe}` : ''}.`;
   return { ...body, message, status: resp.status };
 }
@@ -262,6 +296,8 @@ export async function signup(payload: {
   email: string;
   senha: string;
   role: UserRole;
+  /** Código de convite, obrigatório só para técnico */
+  convite?: string;
   propriedade?: string;
   fazenda?: FazendaInput;
   cpf_cnpj?: string;
@@ -312,7 +348,15 @@ export async function getLote(id: string | number) {
 }
 
 /** Status gravados no banco (historico_cultivos.status só aceita estes dois). */
-export const STATUS_LOTE: Record<string, string> = { ATIVO: 'Ativo', FINALIZADO: 'Finalizado' };
+export const STATUS_LOTE: Record<string, string> = { ATIVO: 'Ativo', INATIVO: 'Inativo', FINALIZADO: 'Finalizado' };
+
+/** Cores do selo de status do lote: verde (ativo), amarelo (inativo), cinza (finalizado) */
+export function corStatusLote(status?: string | null): { fundo: string; texto: string } {
+  const s = (status || '').toUpperCase();
+  if (s === 'INATIVO') return { fundo: 'var(--hp-atencao-bg)', texto: 'var(--hp-atencao)' };
+  if (s === 'FINALIZADO') return { fundo: 'var(--hp-surface-2)', texto: 'var(--hp-text-2)' };
+  return { fundo: 'var(--hp-accent-soft)', texto: 'var(--hp-accent)' };
+}
 
 export function statusLoteLabel(status?: string | null) {
   return STATUS_LOTE[(status || '').toUpperCase()] ?? (status || '—');
@@ -344,14 +388,46 @@ export async function listAlertas(params?: { resolvido?: boolean; lote_id?: numb
   return data;
 }
 
-export async function resolverAlerta(id: number) {
-  const { data } = await api.patch<{ data: Alerta }>(`/alertas/${id}/resolver`);
+// Desfaz o "resolvido": volta para Em aberto e limpa a resolução
+export async function reabrirAlerta(id: number) {
+  const { data } = await api.patch<{ data: Alerta }>(`/alertas/${id}/reabrir`);
+  return unwrap(data);
+}
+
+export async function resolverAlerta(id: number, resolucao?: ResolucaoAlerta) {
+  const { data } = await api.patch<{ data: Alerta }>(`/alertas/${id}/resolver`, resolucao ?? {});
   return unwrap(data);
 }
 
 export async function listLeituras(params?: { sensor_id?: number; lote_id?: number; limit?: number }) {
   const { data } = await api.get<{ data: Leitura[]; total: number }>('/leituras', { params });
   return data.data;
+}
+
+/** Resumo por dia (média, mínima, máxima e quantidade) dos últimos `dias` dias, no fuso do Vale */
+export interface LeituraDiaria {
+  dia: string; // AAAA-MM-DD
+  temperatura_media: number;
+  temperatura_min: number;
+  temperatura_max: number;
+  umidade_media: number;
+  umidade_min: number;
+  umidade_max: number;
+  leituras: number;
+}
+
+export async function listLeiturasDiario(dias: number, loteId?: number) {
+  const { data } = await api.get<{ dias: number; inicio: string; data: LeituraDiaria[] }>('/leituras/diario', { params: { dias, lote_id: loteId } });
+  return data;
+}
+
+// Resumo por hora (gráfico de 24 h): mesmo formato do diário, com `hora` = 'AAAA-MM-DDTHH:00'
+export interface LeituraHoraria extends Omit<LeituraDiaria, 'dia'> { hora: string; }
+
+// passo = tamanho do bloco em horas (1, 3, 12...). inicio/fim vêm null quando não há leituras.
+export async function listLeiturasHorario(horas: number, passo = 1, loteId?: number) {
+  const { data } = await api.get<{ horas: number; passo: number; inicio: string | null; fim: string | null; data: LeituraHoraria[] }>('/leituras/horario', { params: { horas, passo, lote_id: loteId } });
+  return data;
 }
 
 export async function createLeitura(payload: { codigo?: string; sensor_id?: number; temperatura: number; umidade: number }) {
@@ -401,6 +477,23 @@ export async function createPropriedade(payload: Partial<Propriedade> & { nome: 
 export async function updatePropriedade(id: number, payload: Partial<Propriedade>) {
   const { data } = await api.patch<{ data: Propriedade }>(`/propriedades/${id}`, payload);
   return unwrap(data);
+}
+
+/** grava (ou apaga, com null) o contorno desenhado; só técnico. atualizarArea troca a área cadastrada pela do desenho */
+export async function salvarContornoPropriedade(id: number, contorno: Ponto[] | null, atualizarArea = false) {
+  const { data } = await api.patch<{ data: Propriedade }>(`/propriedades/${id}/contorno`, { contorno, atualizar_area: atualizarArea });
+  return unwrap(data);
+}
+
+/** marca o ponto do sensor no mapa (só técnico); null volta para o centro do lote */
+export async function salvarPosicaoSensor(id: number, ponto: Ponto | null) {
+  const { data } = await api.patch<{ data: Sensor }>(`/sensores/${id}/posicao`, { latitude: ponto ? ponto[0] : null, longitude: ponto ? ponto[1] : null });
+  return data.data;
+}
+
+export async function salvarContornoLote(id: number, contorno: Ponto[] | null, atualizarArea = false) {
+  const { data } = await api.patch<{ data: Lote }>(`/lotes/${id}/contorno`, { contorno, atualizar_area: atualizarArea });
+  return data.data;
 }
 
 export async function deletePropriedade(id: number) {
@@ -472,7 +565,6 @@ export interface MercadoResponse {
   data: PrecoMercado[];
   resumo_culturas: PrecoMercado[];
   dolar: CotacaoDolar;
-  euro?: CotacaoDolar;
   exportacao: PrecoExportacao[];
 }
 
@@ -579,4 +671,14 @@ export function formatDateTime(value?: string | null) {
   const dt = new Date(value);
   if (Number.isNaN(dt.getTime())) return value;
   return dt.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
+
+// ---------- Esqueci minha senha ----------
+export async function pedirRedefinicaoSenha(email: string) {
+  const { data } = await api.post<{ message: string; link_dev?: string }>('/auth/senha/esqueci', { email });
+  return data;
+}
+export async function redefinirSenha(token: string, senha: string) {
+  const { data } = await api.post<{ message: string }>('/auth/senha/redefinir', { token, senha });
+  return data;
 }

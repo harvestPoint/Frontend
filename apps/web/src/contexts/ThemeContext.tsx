@@ -1,5 +1,6 @@
 // apps/web/src/contexts/ThemeContext.tsx
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 
 type Theme = 'light' | 'dark';
 interface ThemeContextValue {
@@ -24,7 +25,21 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(STORAGE_KEY, theme);
   }, [theme]);
 
-  const toggleTheme = () => setTheme((t) => (t === 'light' ? 'dark' : 'light'));
+  // Troca de tema leve: o navegador faz um único cross-fade da tela (View Transitions),
+  // em vez de animar a cor de cada elemento. Sem suporte ou com movimento reduzido, troca na hora.
+  const toggleTheme = () => {
+    const novo: Theme = theme === 'light' ? 'dark' : 'light';
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+    const reduz = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (doc.startViewTransition && !reduz) {
+      doc.startViewTransition(() => {
+        flushSync(() => setTheme(novo));
+        document.documentElement.setAttribute('data-theme', novo);
+      });
+    } else {
+      setTheme(novo);
+    }
+  };
 
   return <ThemeContext.Provider value={{ theme, toggleTheme }}>{children}</ThemeContext.Provider>;
 }

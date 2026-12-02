@@ -1,0 +1,57 @@
+/* Janela de Colheita — resumo, linha do tempo (A) e cartões (B). Tokens do sistema. */
+.hp-co-resumo { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--hp-esp-4); }
+.hp-co-card { --tom: var(--hp-selo-verde); --tom-bg: var(--hp-selo-verde-bg); display: flex; flex-direction: column; gap: 4px; padding: var(--hp-esp-4) var(--hp-esp-5); background: var(--hp-surface); border: 1px solid var(--hp-border); border-radius: var(--hp-raio-g); min-width: 0; }
+.hp-co-card[data-tom='ambar'] { --tom: var(--hp-selo-ambar); --tom-bg: var(--hp-selo-ambar-bg); }
+.hp-co-card[data-tom='azul'] { --tom: var(--hp-selo-azul); --tom-bg: var(--hp-selo-azul-bg); }
+.hp-co-card-cab { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--hp-text-2); }
+.hp-co-card-cab .hp-ic { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; font-size: 18px; color: var(--tom); background: var(--tom-bg); }
+.hp-co-card strong { margin-top: 6px; font: 700 26px/32px Inter, sans-serif; letter-spacing: -.02em; }
+.hp-co-card-pe { font-size: 12px; color: var(--hp-text-2); }
+
+/* A · Gantt */
+.hp-co-gantt { --rot: 180px; --pad: 20px; position: relative; display: flex; flex-direction: column; padding: 18px var(--pad) 14px; background: var(--hp-surface); border: 1px solid var(--hp-border); border-radius: var(--hp-raio-g); overflow: hidden; }
+.hp-co-gantt-cab, .hp-co-linha { display: grid; grid-template-columns: var(--rot) minmax(0, 1fr); align-items: center; }
+.hp-co-meses { position: relative; height: 22px; }
+.hp-co-meses span { position: absolute; font: 700 11px/1 Inter, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--hp-text-2); padding-left: 6px; white-space: nowrap; }
+.hp-co-linha { min-height: 54px; border-top: 1px solid var(--hp-border); }
+.hp-co-rot { display: flex; flex-direction: column; padding-right: 12px; min-width: 0; }
+.hp-co-rot b { font-size: 14px; }
+.hp-co-rot small { font-size: 12px; color: var(--hp-text-2); }
+.hp-co-trilho { position: relative; height: 54px; }
+.hp-co-grade { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--hp-border); }
+.hp-co-ciclo { position: absolute; top: 50%; height: 8px; margin-top: -4px; border-radius: 999px 0 0 999px; background: color-mix(in srgb, var(--hp-acao, var(--hp-accent)) 35%, transparent); transform-origin: left; animation: hpCoBarra .7s .15s cubic-bezier(.2, .7, .2, 1) both; }
+.hp-co-janela { position: absolute; top: 50%; height: 28px; margin-top: -14px; display: flex; align-items: center; border-radius: 8px; background: var(--hp-acao, var(--hp-accent)); color: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, .12); animation: hpCoBarra .7s .45s cubic-bezier(.2, .7, .2, 1) both; transform-origin: left; }
+.hp-co-janela span[data-lado='esq'] { left: auto; right: calc(100% + 8px); }
+.hp-co-janela span { position: absolute; left: calc(100% + 8px); font: 700 12px/1 Inter, sans-serif; color: var(--hp-text); white-space: nowrap; }
+.hp-co-linha[data-status='PENDENTE'] .hp-co-janela { background: var(--hp-selo-ambar); }
+.hp-co-linha[data-status='REJEITADA'] .hp-co-janela { background: var(--hp-text-3); }
+.hp-co-linha[data-status='REJEITADA'] .hp-co-ciclo { background: var(--hp-surface-2); }
+@keyframes hpCoBarra { from { transform: scaleX(0); opacity: 0; } }
+.hp-co-hoje { position: absolute; top: 40px; bottom: 44px; width: 0; border-left: 2px solid var(--hp-selo-verm); pointer-events: none; }
+.hp-co-hoje span { position: absolute; top: -18px; left: -14px; padding: 1px 6px; border-radius: 6px; font: 700 10.5px/1.4 Inter, sans-serif; color: #fff; background: var(--hp-selo-verm); }
+.hp-co-legenda { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--hp-border); font-size: 12px; color: var(--hp-text-2); }
+.hp-co-legenda span { display: inline-flex; align-items: center; gap: 6px; }
+.hp-co-legenda i { width: 16px; height: 8px; border-radius: 4px; }
+.hp-co-legenda i.ciclo { background: color-mix(in srgb, var(--hp-acao, var(--hp-accent)) 35%, transparent); }
+.hp-co-legenda i.janela { background: var(--hp-selo-ambar); }
+.hp-co-legenda i.hoje { width: 2px; height: 12px; background: var(--hp-selo-verm); }
+
+/* Tabela das recomendações (base visual da tabela de Leituras) */
+.hp-li-rolagem:has(> .hp-co-tabela) { overflow-x: visible; }
+.hp-li-rolagem > .hp-co-tabela { min-width: 0; table-layout: auto; }
+.hp-co-tabela th, .hp-co-tabela td { padding: 0 12px; }
+.hp-co-tabela td { height: 56px; white-space: normal; }
+.hp-co-tabela td.tab, .hp-co-tabela td.num, .hp-co-tabela .hp-selo { white-space: nowrap; }
+@media (max-width: 1100px) { .hp-li-rolagem:has(> .hp-co-tabela) { overflow-x: auto; } .hp-li-rolagem > .hp-co-tabela { min-width: 900px; } }
+.hp-co-tabela tr[data-status='REJEITADA'] td { color: var(--hp-text-2); }
+.hp-co-acoes { display: inline-flex; gap: 8px; justify-content: flex-end; }
+.hp-co-decidido { font-size: 12.5px; color: var(--hp-text-2); }
+
+@media (max-width: 1100px) {
+  .hp-co-resumo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 767px) {
+  .hp-co-gantt { --rot: 96px; --pad: 12px; }
+  .hp-co-janela span { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .hp-co-ciclo, .hp-co-janela { animation: none; } }

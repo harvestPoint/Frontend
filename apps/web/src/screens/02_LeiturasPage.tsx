@@ -1,11 +1,18 @@
-import React, { useState, useEffect } from 'react';
-import { listLeituras, createLeitura, exportLeiturasCsv, listSensores, formatDateTime, readApiError, type Leitura, type Sensor } from '@/lib/api';
+import Animado from '@/components/ui/Animado';
+import React, { useState, useEffect, useMemo } from 'react';
+import { listLeituras, createLeitura, exportLeiturasCsv, listLotes, listPropriedades, listSensores, readApiError, type Leitura, type Lote, type Propriedade, type Sensor } from '@/lib/api';
 import { paraNumero } from '@/lib/validacao';
-import KitsDemoLeituras from '@/components/automacao/KitsDemoLeituras';
 
+import Selecao from '@/components/Selecao';
+import { PainelSensores, TabelaLeituras } from './leituras/LeiturasCorpo';
+import DetalheLeitura from './leituras/DetalheLeitura';
+import { montarContexto } from './leituras/contexto';
 export default function LeiturasPage() {
   const [leituras, setLeituras] = useState<Leitura[]>([]);
   const [sensores, setSensores] = useState<Sensor[]>([]);
+  const [lotes, setLotes] = useState<Lote[]>([]);
+  const [props, setProps] = useState<Propriedade[]>([]);
+  const [alvo, setAlvo] = useState<{ codigo: string; leituraId?: number } | null>(null);
   const [loading, setLoading] = useState(true);
   // Só a primeira carga troca a tela por "Carregando telemetria..."; depois a
   // lista atualiza no lugar, sem a página sumir.
@@ -35,6 +42,10 @@ export default function LeiturasPage() {
       ]);
       setLeituras(Array.isArray(leiturasData) ? leiturasData : []);
       setSensores(Array.isArray(sensoresData) ? sensoresData : []);
+      // lotes e fazendas só servem para dizer "de quem é" cada leitura; se falharem, a tela segue
+      const [lt, pr] = await Promise.allSettled([listLotes(), listPropriedades()]);
+      if (lt.status === 'fulfilled') setLotes(Array.isArray(lt.value) ? lt.value : []);
+      if (pr.status === 'fulfilled') setProps(Array.isArray(pr.value) ? pr.value : []);
       if (sensoresData.length > 0 && selectedSensorId === '') {
         setSelectedSensorId(sensoresData[0].id);
       }
@@ -107,53 +118,19 @@ export default function LeiturasPage() {
     }
   }
 
+  const { ctx, codigos } = useMemo(() => montarContexto(sensores, lotes, props, leituras), [sensores, lotes, props, leituras]);
   const filtered = leituras.filter((l) => {
-    const matchBusca = (l.sensor_codigo || '').toLowerCase().includes(busca.toLowerCase()) ||
-      (l.lote_nome || '').toLowerCase().includes(busca.toLowerCase());
+    const k = ctx(l.sensor_codigo || '');
+    const b = busca.toLowerCase();
+    const matchBusca = [l.sensor_codigo, l.lote_nome, k.lote, k.fazenda, k.produtor, k.cultura].some((t) => (t || '').toLowerCase().includes(b));
     const matchFaixa = !filtroForaFaixa || l.temperatura > 31.0 || l.temperatura < 20.0 || l.umidade < 40.0;
     return matchBusca && matchFaixa;
   });
 
-  if (loading && !jaCarregou) {
-    return <div style={{ padding: '24px', fontSize: '14px', color: 'var(--hp-text-2)' }}>Carregando telemetria...</div>;
-  }
-
-  return (
-    <>
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '24px' }}>
-        <div>
-          <h1 style={{ margin: '0', fontFamily: "'Plus Jakarta Sans', Inter, sans-serif", fontSize: '28px', lineHeight: '34px', fontWeight: '700', letterSpacing: '-.01em' }}>
-            Leituras IoT
-          </h1>
-          <div style={{ fontSize: '12px', color: 'var(--hp-text-2)', marginTop: '4px' }}>
-            Histórico de telemetria recebida via ESP-32 · {leituras.length} leituras recentes
-          </div>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <button
-            type="button"
-            onClick={exportLeiturasCsv}
-            style={{ height: '40px', padding: '0 14px', display: 'flex', alignItems: 'center', gap: '8px', background: 'var(--hp-surface)', border: '1px solid var(--hp-input-border)', borderRadius: '12px', fontSize: '13px', fontWeight: '600', color: 'var(--hp-text)', cursor: 'pointer' }}
-          >
-            <span style={{ fontFamily: "'Material Symbols Outlined'", fontSize: '18px', lineHeight: '1' }}>
-              download
-            </span>
-            Exportar CSV
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowManual(!showManual)}
-            style={{ height: '40px', padding: '0 16px', display: 'flex', alignItems: 'center', gap: '8px', background: 'var(--hp-accent)', color: '#FFFFFF', borderRadius: '12px', fontSize: '13px', fontWeight: '600', border: 'none', cursor: 'pointer' }}
-          >
-            <span style={{ fontFamily: "'Material Symbols Outlined'", fontSize: '18px', lineHeight: '1' }}>
-              {showManual ? 'close' : 'add'}
-            </span>
-            {showManual ? 'Fechar Registro' : 'Registro manual'}
-          </button>
-        </div>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '20px', alignItems: 'stretch', marginTop: '16px' }}>
+  const [ferramentasAbertas, setFerramentasAbertas] = useState(false);
+  const visiveis = filtered;
+  const ferramentas = (
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '20px', alignItems: 'stretch', }}>
         {/* Simulador ESP-32 */}
         <div style={{ border: '1px solid var(--hp-sucesso-border)', background: 'var(--hp-bg)', borderRadius: '16px', padding: '20px', display: 'flex', flexDirection: 'column' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -190,21 +167,17 @@ export default function LeiturasPage() {
               <div role="alert" style={{ fontSize: '13px', color: 'var(--hp-critico)', background: 'var(--hp-critico-bg)', borderRadius: '10px', padding: '10px 12px' }}>{manualErro}</div>
             ) : null}
             <div>
-              <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px', color: 'var(--hp-text-2)' }}>
+              <label htmlFor="leitura-sensor" style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px', color: 'var(--hp-text-2)' }}>
                 Sensor
               </label>
-              <select
-                value={selectedSensorId}
-                onChange={(e) => setSelectedSensorId(Number(e.target.value))}
-                style={{ width: '100%', height: '38px', padding: '0 10px', borderRadius: '10px', border: '1px solid var(--hp-input-border)', background: 'var(--hp-bg)', color: 'var(--hp-text)', fontSize: '13px' }}
-                required
-              >
-                {sensores.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.codigo} ({s.lote_nome || `Lote ${s.lote_id}`})
-                  </option>
-                ))}
-              </select>
+              <Selecao
+                id="leitura-sensor"
+                altura={38}
+                value={String(selectedSensorId)}
+                onChange={(v) => setSelectedSensorId(Number(v))}
+                placeholder="Escolha o sensor"
+                opcoes={sensores.map((s) => ({ value: String(s.id), label: `${s.codigo} (${s.lote_nome || `Lote ${s.lote_id}`})` }))}
+              />
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
               <div>
@@ -258,6 +231,54 @@ export default function LeiturasPage() {
           </div>
         )}
       </div>
+  );
+
+  if (loading && !jaCarregou) {
+    return <div style={{ padding: '24px', fontSize: '14px', color: 'var(--hp-text-2)' }}>Carregando telemetria...</div>;
+  }
+
+  return (
+    <Animado chave={jaCarregou}>
+      <div className="hp-pagina-cab">
+        <div>
+          <h1 style={{ margin: '0', fontFamily: "'Plus Jakarta Sans', Inter, sans-serif", fontSize: '28px', lineHeight: '34px', fontWeight: '700', letterSpacing: '-.01em' }}>
+            Leituras IoT
+          </h1>
+          <div style={{ fontSize: '12px', color: 'var(--hp-text-2)', marginTop: '4px' }}>
+            Histórico de telemetria recebida via ESP-32 · {leituras.length} leituras recentes
+          </div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <button
+            type="button"
+            onClick={exportLeiturasCsv}
+            style={{ height: '40px', padding: '0 14px', display: 'flex', alignItems: 'center', gap: '8px', background: 'var(--hp-surface)', border: '1px solid var(--hp-input-border)', borderRadius: '12px', fontSize: '13px', fontWeight: '600', color: 'var(--hp-text)', cursor: 'pointer' }}
+          >
+            <span style={{ fontFamily: "'Material Symbols Outlined'", fontSize: '18px', lineHeight: '1' }}>
+              download
+            </span>
+            Exportar CSV
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              // o formulário fica no painel de integração: abre o painel e rola até ele
+              const abrir = !showManual;
+              setShowManual(abrir);
+              if (abrir) {
+                setFerramentasAbertas(true);
+                requestAnimationFrame(() => document.getElementById('ferramentas-esp')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+              }
+            }}
+            style={{ height: '40px', padding: '0 16px', display: 'flex', alignItems: 'center', gap: '8px', background: 'var(--hp-accent)', color: '#FFFFFF', borderRadius: '12px', fontSize: '13px', fontWeight: '600', border: 'none', cursor: 'pointer' }}
+          >
+            <span style={{ fontFamily: "'Material Symbols Outlined'", fontSize: '18px', lineHeight: '1' }}>
+              {showManual ? 'close' : 'add'}
+            </span>
+            {showManual ? 'Fechar Registro' : 'Registro manual'}
+          </button>
+        </div>
+      </div>
 
       {error && (
         <div style={{ padding: '16px', background: 'var(--hp-critico-bg)', color: 'var(--hp-critico)', borderRadius: '12px', margin: '16px 0' }}>
@@ -265,15 +286,17 @@ export default function LeiturasPage() {
         </div>
       )}
 
+      <PainelSensores leituras={leituras} codigos={codigos} ctx={ctx} aoAbrir={(codigo) => setAlvo({ codigo })} />
+
       {/* Barra de Filtro */}
-      <div style={{ height: '64px', background: 'var(--hp-surface)', border: '1px solid var(--hp-border)', borderRadius: '16px', display: 'flex', alignItems: 'center', gap: '12px', padding: '0 16px', marginTop: '16px' }}>
+      <div className="hp-barra-filtros">
         <div style={{ flex: '1', minWidth: '0', height: '44px', border: '1px solid var(--hp-input-border)', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '8px', padding: '0 12px' }}>
           <span style={{ fontFamily: "'Material Symbols Outlined'", fontSize: '18px', lineHeight: '1', color: 'var(--hp-text-3)' }}>
             search
           </span>
           <input
             type="text"
-            placeholder="Buscar por sensor ou lote..."
+            placeholder="Buscar por lote, fazenda, produtor, cultura ou sensor..."
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
             style={{ width: '100%', border: 'none', background: 'transparent', outline: 'none', fontSize: '14px', color: 'var(--hp-text)' }}
@@ -298,64 +321,24 @@ export default function LeiturasPage() {
         </button>
       </div>
 
-      {/* Tabela de Leituras */}
-      <div style={{ background: 'var(--hp-surface)', border: '1px solid var(--hp-border)', borderRadius: '16px', overflow: 'hidden', marginTop: '16px' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead>
-            <tr style={{ height: '48px', background: 'var(--hp-surface-2)' }}>
-              <th style={{ textAlign: 'left', padding: '0 16px', fontSize: '11px', fontWeight: '700', letterSpacing: '.08em', color: 'var(--hp-text-2)' }}>
-                SENSOR
-              </th>
-              <th style={{ textAlign: 'left', padding: '0 16px', fontSize: '11px', fontWeight: '700', letterSpacing: '.08em', color: 'var(--hp-text-2)' }}>
-                LOTE
-              </th>
-              <th style={{ textAlign: 'left', padding: '0 16px', fontSize: '11px', fontWeight: '700', letterSpacing: '.08em', color: 'var(--hp-text-2)' }}>
-                DATA / HORA
-              </th>
-              <th style={{ textAlign: 'right', padding: '0 16px', fontSize: '11px', fontWeight: '700', letterSpacing: '.08em', color: 'var(--hp-text-2)' }}>
-                TEMPERATURA
-              </th>
-              <th style={{ textAlign: 'right', padding: '0 16px', fontSize: '11px', fontWeight: '700', letterSpacing: '.08em', color: 'var(--hp-text-2)' }}>
-                UMIDADE DO AR
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.length === 0 ? (
-              <tr>
-                <td colSpan={5} style={{ padding: '32px', textAlign: 'center', color: 'var(--hp-text-2)' }}>
-                  Nenhuma leitura encontrada.
-                </td>
-              </tr>
-            ) : (
-              filtered.map((item) => {
-                const tempColor = item.temperatura > 32 ? 'var(--hp-critico)' : item.temperatura > 30 ? 'var(--hp-atencao)' : 'var(--hp-accent)';
-                return (
-                  <tr key={item.id} style={{ height: '52px', borderTop: '1px solid var(--hp-border)' }}>
-                    <td style={{ padding: '0 16px', fontFamily: "'JetBrains Mono', monospace", fontSize: '14px', fontWeight: '600', color: 'var(--hp-text)' }}>
-                      {item.sensor_codigo || `Sensor #${item.sensor_id}`}
-                    </td>
-                    <td style={{ padding: '0 16px', fontSize: '14px', color: 'var(--hp-text-2)' }}>
-                      {item.lote_nome || `Lote #${item.lote_id || '-'}`}
-                    </td>
-                    <td style={{ padding: '0 16px', fontSize: '13px', color: 'var(--hp-text-2)', fontVariantNumeric: 'tabular-nums' }}>
-                      {formatDateTime(item.data_hora)}
-                    </td>
-                    <td style={{ padding: '0 16px', textAlign: 'right', fontSize: '14px', fontWeight: '700', color: tempColor, fontVariantNumeric: 'tabular-nums' }}>
-                      {Number(item.temperatura).toFixed(1)} °C
-                    </td>
-                    <td style={{ padding: '0 16px', textAlign: 'right', fontSize: '14px', color: 'var(--hp-text)', fontVariantNumeric: 'tabular-nums' }}>
-                      {Number(item.umidade).toFixed(1)} %
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+      {/* key: volta para a página 1 quando a busca ou o filtro mudam */}
+      <TabelaLeituras key={`${busca}|${filtroForaFaixa}`} linhas={visiveis} ctx={ctx} aoAbrir={(codigo, leituraId) => setAlvo({ codigo, leituraId })} />
+      <DetalheLeitura alvo={alvo} leituras={leituras} ctx={ctx} aoFechar={() => setAlvo(null)} />
 
-      <KitsDemoLeituras />
-    </>
+      {/* Integração e testes: cartão com explicação e botão claro para abrir */}
+      <section className="hp-li-integracao" data-aberto={ferramentasAbertas || undefined}>
+        <div className="hp-li-int-cab">
+          <span className="hp-li-int-ic" aria-hidden="true"><span className="hp-ic">developer_board</span></span>
+          <div>
+            <h2>Integração e testes do ESP-32</h2>
+            <p>Gere uma leitura de teste, registre uma leitura à mão ou veja o endereço para configurar o seu ESP-32.</p>
+          </div>
+          <button type="button" className="hp-li-int-bt" aria-expanded={ferramentasAbertas} aria-controls="ferramentas-esp" onClick={() => setFerramentasAbertas((v) => !v)}>
+            {ferramentasAbertas ? 'Fechar ferramentas' : 'Abrir ferramentas'}<span className="hp-ic" aria-hidden="true">expand_more</span>
+          </button>
+        </div>
+        {ferramentasAbertas ? <div id="ferramentas-esp" className="hp-li-int-corpo">{ferramentas}</div> : null}
+      </section>
+    </Animado>
   );
 }

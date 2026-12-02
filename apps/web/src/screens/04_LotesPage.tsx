@@ -1,9 +1,15 @@
 // Gerado a partir do design aprovado no Claude Design (HarvestPoint.dc.html)
 // e adaptado para React + TypeScript + Tailwind pelo pipeline de migração.
+import Animado from '@/components/ui/Animado';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import LotesVazioState from '@/components/LotesVazioState';
+import Dialogo from '@/components/ui/Dialogo';
+import Botao from '@/components/ui/Botao';
+import { useAvisos } from '@/components/ui/avisosContexto';
+import { LotesCartoes, LotesResumo, LotesTabela } from './lotes/LotesListagem';
 import { useProperty } from '@/contexts/PropertyContext';
+import Selecao from '@/components/Selecao';
 import {
   createLote,
   deleteLote,
@@ -44,17 +50,12 @@ const iconBtn: React.CSSProperties = {
   cursor: 'pointer', border: 'none', background: 'transparent', padding: '6px', borderRadius: '8px',
 };
 
-function formatDate(value: string | null) {
-  if (!value) return '—';
-  const [y, m, d] = value.split('-');
-  if (!y || !m || !d) return value;
-  return `${d}/${m}/${y}`;
-}
 
 export default function LotesPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { propriedades, selectedId } = useProperty();
+  const { avisar } = useAvisos();
   const [lotes, setLotes] = useState<Lote[]>([]);
   const [culturas, setCulturas] = useState<Cultura[]>([]);
   const [busca, setBusca] = useState('');
@@ -99,7 +100,7 @@ export default function LotesPage() {
       area_ha: String(lote.area_ha ?? ''),
       data_plantio: lote.data_plantio || '',
       sensor_vinculado: lote.sensor_vinculado || '',
-      status: (lote.status || '').toUpperCase() === 'FINALIZADO' ? 'FINALIZADO' : 'ATIVO',
+      status: STATUS_LOTE[(lote.status || '').toUpperCase()] ? (lote.status || '').toUpperCase() : 'ATIVO',
     });
     setDrawerOpen(true);
   }, []);
@@ -153,19 +154,30 @@ export default function LotesPage() {
     }
   };
 
-  const excluir = async (lote: Lote) => {
-    if (!window.confirm(`Excluir ${lote.codigo}?`)) return;
+  // Excluir: abre o popup de confirmação do sistema (antes era a caixinha do navegador)
+  const [paraExcluir, setParaExcluir] = useState<Lote | null>(null);
+  const [excluindo, setExcluindo] = useState(false);
+  const excluir = (lote: Lote) => setParaExcluir(lote);
+  const confirmarExclusao = async () => {
+    if (!paraExcluir) return;
+    setExcluindo(true);
     try {
-      await deleteLote(lote.id);
+      await deleteLote(paraExcluir.id);
+      avisar({ tipo: 'sucesso', texto: `${paraExcluir.codigo} foi excluído.` });
+      setParaExcluir(null);
       await load();
     } catch (err) {
-      setErro(readApiError(err).message || 'Não foi possível excluir o lote');
+      avisar({ tipo: 'erro', texto: readApiError(err).message || 'Não foi possível excluir o lote.' });
+    } finally {
+      setExcluindo(false);
     }
   };
 
   const [filtroPropriedade, setFiltroPropriedade] = useState('TODAS');
-  const [filtroStatus, setFiltroStatus] = useState('TODOS');
+  // Padrão: lotes em andamento (finalizado some da lista; aparece escolhendo Finalizado ou Todos)
+  const [filtroStatus, setFiltroStatus] = useState('EM_ANDAMENTO');
   const [compacto, setCompacto] = useState(false);
+  const acoesLote = { aoVer: (l: Lote) => navigate(`/lotes/${l.id}`), aoEditar: openEdit, aoExcluir: excluir };
 
   const propriedadesDisponiveis = useMemo(() => {
     return Array.from(new Set(lotes.map((l) => l.propriedade).filter(Boolean)));
@@ -186,7 +198,7 @@ export default function LotesPage() {
 
       const matchStatus =
         filtroStatus === 'TODOS' ||
-        (l.status || '').toUpperCase() === filtroStatus;
+        (filtroStatus === 'EM_ANDAMENTO' ? (l.status || '').toUpperCase() !== 'FINALIZADO' : (l.status || '').toUpperCase() === filtroStatus);
 
       return matchBusca && matchProp && matchStatus;
     });
@@ -231,9 +243,9 @@ export default function LotesPage() {
   }
 
   return (
-    <>
+    <Animado chave={carregando}>
       <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start' }}>
-        <div style={{ flex: '1', minWidth: '0', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+        <div className="hp-lt" style={{ flex: '1', minWidth: '0', display: 'flex', flexDirection: 'column', gap: '20px' }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '24px' }}>
             <div>
               <h1 style={{ margin: '0', fontFamily: "'Plus Jakarta Sans', Inter, sans-serif", fontSize: '28px', lineHeight: '34px', fontWeight: '700', letterSpacing: '-.01em' }}>
@@ -250,11 +262,12 @@ export default function LotesPage() {
               Novo lote
             </button>
           </div>
+          <LotesResumo lotes={lotes} culturas={culturas} />
           {erro && !drawerOpen ? (
             <div style={{ fontSize: '13px', color: 'var(--hp-critico)' }}>{erro}</div>
           ) : null}
-          <div style={{ height: '64px', background: 'var(--hp-surface)', border: '1px solid var(--hp-border)', borderRadius: '16px', display: 'flex', alignItems: 'center', gap: '12px', padding: '0 16px' }}>
-            <div style={{ flex: '1', minWidth: '0', height: '44px', border: '1px solid var(--hp-input-border)', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '8px', padding: '0 12px' }}>
+          <div style={{ minHeight: '64px', background: 'var(--hp-surface)', border: '1px solid var(--hp-border)', borderRadius: '16px', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '10px 12px', padding: '10px 16px' }}>
+            <div style={{ flex: '1 1 260px', minWidth: '0', height: '44px', border: '1px solid var(--hp-input-border)', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '8px', padding: '0 12px' }}>
               <span style={{ fontFamily: "'Material Symbols Outlined'", fontSize: '18px', lineHeight: '1', color: 'var(--hp-text-3)' }}>
                 search
               </span>
@@ -265,56 +278,30 @@ export default function LotesPage() {
                 style={{ flex: 1, border: 'none', outline: 'none', background: 'transparent', fontSize: '14px', color: 'var(--hp-text)' }}
               />
             </div>
-            <select
+            <Selecao
+              variante="filtro"
+              ariaLabel="Filtrar por propriedade"
               value={filtroPropriedade}
-              onChange={(e) => setFiltroPropriedade(e.target.value)}
-              style={{
-                height: '44px',
-                padding: '0 12px',
-                borderRadius: '12px',
-                border: '1px solid var(--hp-input-border)',
-                background: 'var(--hp-surface)',
-                color: 'var(--hp-text)',
-                fontSize: '13px',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              <option value="TODAS">Todas as Propriedades</option>
-              {propriedadesDisponiveis.map((p) => (
-                <option key={p} value={p}>{p}</option>
-              ))}
-            </select>
-            <select
+              onChange={setFiltroPropriedade}
+              opcoes={[{ value: 'TODAS', label: 'Todas as Propriedades' }, ...propriedadesDisponiveis.map((p) => ({ value: p, label: p }))]}
+            />
+            <Selecao
+              variante="filtro"
+              ariaLabel="Filtrar por status"
               value={filtroStatus}
-              onChange={(e) => setFiltroStatus(e.target.value)}
-              style={{
-                height: '44px',
-                padding: '0 12px',
-                borderRadius: '12px',
-                border: '1px solid var(--hp-input-border)',
-                background: 'var(--hp-surface)',
-                color: 'var(--hp-text)',
-                fontSize: '13px',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              <option value="TODOS">Todos os Status</option>
-              {Object.entries(STATUS_LOTE).map(([valor, rotulo]) => (
-                <option key={valor} value={valor}>{rotulo}</option>
-              ))}
-            </select>
+              onChange={setFiltroStatus}
+              opcoes={[{ value: 'EM_ANDAMENTO', label: 'Em andamento' }, { value: 'TODOS', label: 'Todos os Status' }, ...Object.entries(STATUS_LOTE).map(([valor, rotulo]) => ({ value: valor, label: rotulo }))]}
+            />
             <div style={{ width: '1px', height: '28px', background: 'var(--hp-border)' }} />
             <button
               type="button"
-              title={compacto ? 'Visualização normal' : 'Visualização compacta'}
-              aria-label={compacto ? 'Visualização normal' : 'Visualização compacta'}
+              title={compacto ? 'Ver em cartões' : 'Ver em lista'}
+              aria-label={compacto ? 'Ver em cartões' : 'Ver em lista'}
               aria-pressed={compacto}
               style={{ ...iconBtn, fontSize: '20px', color: compacto ? 'var(--hp-accent)' : 'var(--hp-text-2)', background: compacto ? 'var(--hp-accent-soft)' : 'transparent' }}
               onClick={() => setCompacto((c) => !c)}
             >
-              density_medium
+              {compacto ? 'grid_view' : 'view_list'}
             </button>
             <button
               type="button"
@@ -326,102 +313,23 @@ export default function LotesPage() {
               download
             </button>
           </div>
-          <div style={{ background: 'var(--hp-surface)', border: '1px solid var(--hp-border)', borderRadius: '16px', overflow: 'hidden' }}>
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '1000px', tableLayout: 'fixed' }}>
-                <thead>
-                  <tr style={{ height: '48px', background: 'var(--hp-surface-2)' }}>
-                    <th style={{ width: '170px', textAlign: 'left', padding: '0 16px', fontSize: '11px', fontWeight: '700', letterSpacing: '.08em', color: 'var(--hp-text-2)', whiteSpace: 'nowrap' }}>
-                      CÓDIGO ↓
-                    </th>
-                    <th style={{ width: '24%', textAlign: 'left', padding: '0 16px', fontSize: '11px', fontWeight: '700', letterSpacing: '.08em', color: 'var(--hp-text-2)', whiteSpace: 'nowrap' }}>
-                      PROPRIEDADE
-                    </th>
-                    <th style={{ width: '15%', textAlign: 'left', padding: '0 16px', fontSize: '11px', fontWeight: '700', letterSpacing: '.08em', color: 'var(--hp-text-2)', whiteSpace: 'nowrap' }}>
-                      CULTURA
-                    </th>
-                    <th style={{ width: '84px', textAlign: 'right', padding: '0 16px', fontSize: '11px', fontWeight: '700', letterSpacing: '.08em', color: 'var(--hp-text-2)', whiteSpace: 'nowrap' }}>
-                      ÁREA
-                    </th>
-                    <th style={{ width: '104px', textAlign: 'left', padding: '0 16px', fontSize: '11px', fontWeight: '700', letterSpacing: '.08em', color: 'var(--hp-text-2)', whiteSpace: 'nowrap' }}>
-                      PLANTIO
-                    </th>
-                    <th style={{ width: '116px', textAlign: 'left', padding: '0 16px', fontSize: '11px', fontWeight: '700', letterSpacing: '.08em', color: 'var(--hp-text-2)', whiteSpace: 'nowrap' }}>
-                      STATUS
-                    </th>
-                    <th style={{ width: '88px', textAlign: 'right', padding: '0 16px', fontSize: '11px', fontWeight: '700', letterSpacing: '.08em', color: 'var(--hp-text-2)', whiteSpace: 'nowrap' }}>
-                      AÇÕES
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtrados.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} style={{ padding: '32px 16px', textAlign: 'center', fontSize: '14px', color: 'var(--hp-text-2)' }}>
-                        Nenhum lote encontrado com os filtros aplicados.
-                      </td>
-                    </tr>
-                  ) : (
-                    filtrados.map((lote) => (
-                      <tr key={lote.id} style={{ height: compacto ? '40px' : '52px', borderTop: '1px solid var(--hp-border)' }}>
-                        <td style={{ padding: '0 16px', fontSize: '14px', fontWeight: '600', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={lote.codigo}>
-                          <a
-                            href={`/lotes/${lote.id}`}
-                            onClick={(e) => { e.preventDefault(); navigate(`/lotes/${lote.id}`); }}
-                            style={{ color: 'var(--hp-accent)' }}
-                          >
-                            {lote.codigo}
-                          </a>
-                        </td>
-                        <td style={{ padding: '0 16px', fontSize: '14px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {lote.propriedade}
-                        </td>
-                        <td style={{ padding: '0 16px', fontSize: '14px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={lote.cultura}>
-                          {lote.cultura}
-                        </td>
-                        <td style={{ padding: '0 16px', fontSize: '14px', textAlign: 'right', whiteSpace: 'nowrap' }}>
-                          {lote.area_ha} ha
-                        </td>
-                        <td style={{ padding: '0 16px', fontSize: '14px', whiteSpace: 'nowrap' }}>
-                          {formatDate(lote.data_plantio)}
-                        </td>
-                        <td style={{ padding: '0 16px' }}>
-                          {(() => {
-                            const finalizado = (lote.status || '').toUpperCase() === 'FINALIZADO';
-                            const cor = finalizado ? 'var(--hp-text-2)' : 'var(--hp-accent)';
-                            return (
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', height: '24px', padding: '0 10px', borderRadius: '12px', background: finalizado ? 'var(--hp-surface-2)' : 'var(--hp-accent-soft)', color: cor, fontSize: '12px', fontWeight: '600' }}>
-                                <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: cor }} />
-                                {statusLoteLabel(lote.status)}
-                              </span>
-                            );
-                          })()}
-                        </td>
-                        <td style={{ padding: '0 16px', textAlign: 'right', whiteSpace: 'nowrap' }}>
-                          <button type="button" style={{ ...iconBtn, marginRight: '4px' }} onClick={() => openEdit(lote)} aria-label={`Editar ${lote.codigo}`} title="Editar">
-                            edit
-                          </button>
-                          <button type="button" style={iconBtn} onClick={() => void excluir(lote)} aria-label={`Excluir ${lote.codigo}`} title="Excluir">
-                            delete
-                          </button>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <div style={{ height: '56px', borderTop: '1px solid var(--hp-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 16px', fontSize: '12px', color: 'var(--hp-text-2)' }}>
-              {/* A paginação "10 por página" era só desenho (a lista mostra tudo); saiu para não enganar */}
-              <span>
-                Mostrando {filtrados.length} de {lotes.length}
-              </span>
-            </div>
-          </div>
+          {/* Padrão: cartões por talhão. O botão de visualização alterna para a lista (tabela). */}
+          {compacto
+            ? <LotesTabela filtrados={filtrados} total={lotes.length} culturas={culturas} compacto={false} acoes={acoesLote} />
+            : <LotesCartoes filtrados={filtrados} total={lotes.length} culturas={culturas} acoes={acoesLote} />}
         </div>
         {Boolean(drawerOpen) && (
           <React.Fragment>
-            <form onSubmit={(e) => void salvar(e)} aria-labelledby="lote-form-titulo" style={{ width: '480px', flex: '0 0 480px', background: 'var(--hp-surface)', border: '1px solid var(--hp-border)', borderRadius: '16px', boxShadow: '-12px 0 48px rgba(22,21,15,.14)', display: 'flex', flexDirection: 'column', minHeight: '720px' }}>
+            {/* Véu: a gaveta abre por cima da lista, que mantém a largura inteira */}
+            <div aria-hidden="true" onClick={closeDrawer} style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'rgba(10,12,8,.42)' }} />
+            <form
+              onSubmit={(e) => void salvar(e)}
+              onKeyDown={(e) => { if (e.key === 'Escape' && !e.nativeEvent.defaultPrevented) closeDrawer(); }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="lote-form-titulo"
+              style={{ position: 'fixed', top: '12px', right: '12px', bottom: '12px', zIndex: 61, width: 'min(480px, calc(100vw - 24px))', background: 'var(--hp-surface)', border: '1px solid var(--hp-border)', borderRadius: '16px', boxShadow: '-12px 0 48px rgba(0,0,0,.28)', display: 'flex', flexDirection: 'column' }}
+            >
               <div style={{ padding: '20px', borderBottom: '1px solid var(--hp-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <h2 id="lote-form-titulo" style={{ margin: 0, fontFamily: "'Plus Jakarta Sans', Inter, sans-serif", fontSize: '20px', lineHeight: '28px', fontWeight: '700' }}>
                   {editing ? 'Editar lote' : 'Novo lote'}
@@ -430,7 +338,7 @@ export default function LotesPage() {
                   close
                 </button>
               </div>
-              <div style={{ flex: '1', padding: '20px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+              <div style={{ flex: '1', minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', padding: '20px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
                 {erro ? <div role="alert" style={{ fontSize: '13px', color: 'var(--hp-critico)' }}>{erro}</div> : null}
                 <div>
                   <div style={{ fontSize: '11px', fontWeight: '700', letterSpacing: '.08em', color: 'var(--hp-text-3)', marginBottom: '12px' }}>
@@ -449,26 +357,28 @@ export default function LotesPage() {
                       </label>
                       {/* Lista em vez de texto livre: antes um erro de digitação criava uma propriedade nova
                           e, na edição, a troca de propriedade nem era gravada. */}
-                      <select id="lote-propriedade" style={inputBox} value={form.propriedade_id} onChange={onField('propriedade_id')}>
-                        <option value="">Escolha a propriedade</option>
-                        {propriedades.map((p) => (
-                          <option key={p.id} value={p.id}>{p.nome}</option>
-                        ))}
-                      </select>
+                      <Selecao
+                        id="lote-propriedade"
+                        value={String(form.propriedade_id)}
+                        onChange={(v) => setForm((f) => ({ ...f, propriedade_id: v }))}
+                        placeholder="Escolha a propriedade"
+                        opcoes={propriedades.map((p) => ({ value: String(p.id), label: p.nome }))}
+                      />
                     </div>
                     <div>
                       <label htmlFor="lote-cultura" style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '6px' }}>
                         Cultura
                       </label>
-                      <select id="lote-cultura" style={inputBox} value={form.cultura} onChange={onField('cultura')}>
-                        <option value="">Sem cultura definida</option>
-                        {form.cultura && !culturas.some((c) => c.nome === form.cultura) ? (
-                          <option value={form.cultura}>{form.cultura}</option>
-                        ) : null}
-                        {culturas.map((c) => (
-                          <option key={c.id} value={c.nome}>{c.nome}</option>
-                        ))}
-                      </select>
+                      <Selecao
+                        id="lote-cultura"
+                        value={form.cultura}
+                        onChange={(v) => setForm((f) => ({ ...f, cultura: v }))}
+                        opcoes={[
+                          { value: '', label: 'Sem cultura definida' },
+                          ...(form.cultura && !culturas.some((c) => c.nome === form.cultura) ? [{ value: form.cultura, label: form.cultura }] : []),
+                          ...culturas.map((c) => ({ value: c.nome, label: c.nome })),
+                        ]}
+                      />
                     </div>
                   </div>
                 </div>
@@ -505,11 +415,12 @@ export default function LotesPage() {
                       <label htmlFor="lote-status" style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '6px' }}>
                         Status
                       </label>
-                      <select id="lote-status" style={inputBox} value={form.status} onChange={onField('status')}>
-                        {Object.entries(STATUS_LOTE).map(([valor, rotulo]) => (
-                          <option key={valor} value={valor}>{rotulo}</option>
-                        ))}
-                      </select>
+                      <Selecao
+                        id="lote-status"
+                        value={form.status}
+                        onChange={(v) => setForm((f) => ({ ...f, status: v }))}
+                        opcoes={Object.entries(STATUS_LOTE).map(([valor, rotulo]) => ({ value: valor, label: rotulo }))}
+                      />
                     </div>
                   </div>
                 </div>
@@ -526,6 +437,24 @@ export default function LotesPage() {
           </React.Fragment>
         )}
       </div>
-    </>
+      <Dialogo
+        aberto={!!paraExcluir}
+        tom="perigo"
+        titulo={`Excluir ${paraExcluir?.codigo ?? 'lote'}?`}
+        aoFechar={() => { if (!excluindo) setParaExcluir(null); }}
+        descricao={paraExcluir ? (
+          <>
+            O lote <strong>{paraExcluir.codigo}</strong> ({paraExcluir.cultura} · {paraExcluir.area_ha} ha · {paraExcluir.propriedade}) será removido.
+            {' '}Junto com ele são apagados os sensores do lote, as leituras, os alertas e as recomendações de colheita. <strong>Essa ação não pode ser desfeita.</strong>
+          </>
+        ) : null}
+        acoes={
+          <>
+            <Botao variante="fantasma" onClick={() => setParaExcluir(null)} disabled={excluindo}>Cancelar</Botao>
+            <Botao variante="perigo" icone="delete" carregando={excluindo} onClick={() => void confirmarExclusao()}>Excluir lote</Botao>
+          </>
+        }
+      />
+    </Animado>
   );
 }

@@ -42,7 +42,7 @@ export default function ClimaComparativo({ latitude, longitude, local, leitura }
         if (!cancelado) setClima(c);
       })
       .catch(() => {
-        if (!cancelado) setErro('Não foi possível falar com o Open-Meteo agora.');
+        if (!cancelado) setErro('Não foi possível buscar o clima da região agora.');
       });
     return () => {
       cancelado = true;
@@ -67,7 +67,7 @@ export default function ClimaComparativo({ latitude, longitude, local, leitura }
             Clima da região × clima no hectare
           </div>
           <div style={{ fontSize: '12px', color: 'var(--hp-text-2)', marginTop: '4px' }}>
-            Região: Open-Meteo em {temCoordenadas ? local : 'Petrolina-PE (propriedade sem coordenadas)'} · Hectare: sensor ESP32
+            Região: {temCoordenadas ? local : 'Petrolina-PE (propriedade sem coordenadas)'} · Hectare: sensor ESP32
           </div>
         </div>
       </div>
@@ -79,7 +79,7 @@ export default function ClimaComparativo({ latitude, longitude, local, leitura }
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', marginTop: '16px' }}>
         {/* Região (API) */}
         <div style={{ border: '1px solid var(--hp-border)', borderRadius: '12px', padding: '16px' }}>
-          <div style={rotulo}>REGIÃO · OPEN-METEO</div>
+          <div style={rotulo}>REGIÃO</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '8px' }}>
             <span style={{ ...icone, fontSize: '28px', color: 'var(--hp-atencao)' }}>{tempo?.icone ?? 'cloud'}</span>
             <span style={numero}>{clima ? clima.agora.temperatura.toFixed(1) : '--'}</span>
@@ -131,7 +131,7 @@ export default function ClimaComparativo({ latitude, longitude, local, leitura }
         <>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '18px', paddingTop: '12px', borderTop: '1px solid var(--hp-border)', flexWrap: 'wrap', gap: '10px' }}>
             <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--hp-text)' }}>
-              Previsão de 7 dias (Open-Meteo)
+              Previsão de 7 dias
             </div>
             <div style={{ display: 'flex', gap: '14px', fontSize: '11px', color: 'var(--hp-text-2)' }}>
               <span>Média Regional: <b>{mediaMinRegional}°C a {mediaMaxRegional}°C</b></span>

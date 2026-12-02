@@ -1,11 +1,21 @@
 // Tela de Perfil: dados da conta (editáveis), fazendas do usuário e preferências.
 // O proprietário que deixou a fazenda "para depois" no cadastro adiciona ela aqui.
-import { useEffect, useState, type ChangeEvent, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useState, type ChangeEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useProperty } from '@/contexts/PropertyContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import { updateUsuario, createPropriedade, fetchMe, readApiError, iniciais } from '@/lib/api';
+import { updateUsuario, createPropriedade, fetchMe, readApiError, iniciais, listLotes, listAlertas, pedirRedefinicaoSenha, type Alerta } from '@/lib/api';
+import MapaFazenda from '@/components/MapaFazenda';
+import { dentroDoBrasil } from '@/components/mapaCamadas';
+import Animado from '@/components/ui/Animado';
+import Botao from '@/components/ui/Botao';
+import Gaveta from '@/components/ui/Gaveta';
+import LimiteErro from '@/components/ui/LimiteErro';
+import MapaEscolher from '@/components/MapaEscolher';
+import { Atividade, Checklist, ListaFazendas, itensCompletude, mascaraTel } from './perfil/PerfilCorpo';
+import './propriedades/propriedades.css';
 import {
   validarFazenda,
   fazendaParaApi,
@@ -16,28 +26,12 @@ import {
   type FazendaForm,
 } from '@/lib/validacao';
 
-const cartao: CSSProperties = { background: 'var(--hp-surface)', border: '1px solid var(--hp-border)', borderRadius: '16px', padding: '20px' };
-const secao: CSSProperties = { fontSize: '11px', fontWeight: 700, letterSpacing: '.08em', color: 'var(--hp-text-3)', marginBottom: '12px' };
-const input: CSSProperties = { width: '100%', height: '44px', border: '1px solid var(--hp-input-border)', borderRadius: '12px', padding: '0 12px', fontSize: '14px', background: 'var(--hp-surface)', color: 'var(--hp-text)', outline: 'none', boxSizing: 'border-box' };
-const botao: CSSProperties = { height: '40px', padding: '0 16px', display: 'inline-flex', alignItems: 'center', gap: '8px', borderRadius: '12px', fontSize: '13px', fontWeight: 600, cursor: 'pointer', border: '1px solid var(--hp-input-border)', background: 'var(--hp-surface)', color: 'var(--hp-text)' };
-const botaoPrincipal: CSSProperties = { ...botao, border: 'none', background: 'var(--hp-accent)', color: '#FFFFFF' };
-
-/** Rótulo + campo + erro embaixo */
-function Campo({ label, erro, children, largo }: { label: string; erro?: string; children: ReactNode; largo?: boolean }) {
-  return (
-    <div style={largo ? { gridColumn: '1 / -1' } : undefined}>
-      <div style={{ fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>{label}</div>
-      {children}
-      {erro ? <div style={{ fontSize: '12px', color: 'var(--hp-critico)', marginTop: '4px' }}>{erro}</div> : null}
-    </div>
-  );
-}
-
-function bordaErro(erro?: string): CSSProperties {
-  return erro ? { ...input, borderColor: 'var(--hp-critico)' } : input;
-}
+const docMascarado = (v: string) => { const d = v.replace(/\D/g, ''); return d.length === 11 ? `***.${d.slice(3, 6)}.${d.slice(6, 9)}-**` : d.length === 14 ? `${d.slice(0, 2)}.${d.slice(2, 5)}.***/****-${d.slice(12)}` : v; };
 
 export default function PerfilPage() {
+  const [aba, setAba] = useState<'visao' | 'dados' | 'fazendas' | 'seguranca'>('visao');
+  const [senhaMsg, setSenhaMsg] = useState('');
+  const [senhaLink, setSenhaLink] = useState('');
   const navigate = useNavigate();
   const { user, isTecnico, logout, login } = useAuth();
   const { propriedades, reload, setSelectedId } = useProperty();
@@ -144,175 +138,178 @@ export default function PerfilPage() {
     navigate('/login');
   };
 
+
+  // ---------- dados extras (números e atividade) ----------
+  const [nLotes, setNLotes] = useState(0);
+  const [meusAlertas, setMeusAlertas] = useState<Alerta[]>([]);
+  useEffect(() => {
+    listLotes().then((l) => setNLotes(Array.isArray(l) ? l.length : 0)).catch(() => undefined);
+    listAlertas({ resolvido: true }).then((a) => {
+      const meus = (Array.isArray(a?.data) ? a.data : []).filter((x) => x.resolvido_por && user?.nome && x.resolvido_por === user.nome);
+      setMeusAlertas(meus.sort((p, q) => (q.resolvido_em || '').localeCompare(p.resolvido_em || '')));
+    }).catch(() => undefined);
+  }, [user?.nome]);
+
+  // avisa ao sair da página com alterações não salvas
+  useEffect(() => {
+    if (!mudou) return;
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }, [mudou]);
+
+  const itens = itensCompletude(dados, propriedades, () => setFormAberto(true));
+  const papel = isTecnico ? 'Técnico de campo' : 'Proprietário';
+
+  const formDados = (
+    <section className="hp-pf-card" aria-label="Dados pessoais">
+            <div className="hp-pf-campos">
+        <label data-erro={!!erros.nome || undefined}><span>Nome completo</span><input value={dados.nome} onChange={onDado('nome')} autoComplete="name" />{erros.nome ? <small>{erros.nome}</small> : null}</label>
+        <label data-erro={!!erros.telefone || undefined}><span>Telefone (WhatsApp)</span><input value={dados.telefone} inputMode="tel" autoComplete="tel" placeholder="(87) 99123-4567"
+          onChange={(e) => { setDados((d) => ({ ...d, telefone: mascaraTel(e.target.value) })); setErros((er) => ({ ...er, telefone: '' })); setMensagem(''); }} />{erros.telefone ? <small>{erros.telefone}</small> : null}</label>
+        <label data-erro={!!erros.email || undefined} className="largo"><span>E-mail</span><input type="email" value={dados.email} onChange={onDado('email')} autoComplete="email" />
+          {erros.email ? <small>{erros.email}</small> : dados.email !== original.email ? <small className="hp-pf-aviso">Atenção: o e-mail é o seu login. Depois de salvar, entre com o novo e-mail.</small> : null}</label>
+      </div>
+      <footer className="hp-pf-card-pe">
+        <span>{mensagem ? <b className={Object.keys(erros).some((k) => erros[k]) ? 'erro' : 'ok'}>{mensagem}</b> : mudou ? <b className="pendente">Alterações não salvas</b> : 'Tudo salvo'}</span>
+        <Botao variante="fantasma" disabled={!mudou || salvando} onClick={() => { setDados(original); setErros({}); setMensagem(''); }}>Desfazer</Botao>
+        <Botao variante="primario" icone="check" disabled={!mudou} carregando={salvando} onClick={() => void salvarDados()}>Salvar alterações</Botao>
+      </footer>
+    </section>
+  );
+
+  const fazendas = (
+    <section className="hp-pf-card" aria-label="Fazendas">
+      <header className="hp-pf-card-cab"><small>{propriedades.length} {propriedades.length === 1 ? 'cadastrada' : 'cadastradas'}</small>
+        <span className="hp-pf-acoes">
+          {isTecnico ? <Botao variante="secundario" icone="settings" onClick={() => navigate('/cadastros/propriedades')}>Gerenciar</Botao> : null}
+          <Botao variante="primario" icone="add" onClick={() => setFormAberto(true)}>Adicionar fazenda</Botao>
+        </span>
+      </header>
+      {msgFazenda ? <p className="hp-pf-msg">{msgFazenda}</p> : null}
+      <ListaFazendas props={propriedades} isTecnico={!!isTecnico} />
+    </section>
+  );
+
+  const sessao = (
+    <section className="hp-pf-card hp-pf-perigo" aria-label="Sessão">
+            <div className="hp-pf-sessao"><span><b>Sair desta conta</b><small>Encerra o acesso neste navegador.</small></span><Botao variante="perigo" icone="logout" onClick={() => void sair()}>Sair</Botao></div>
+    </section>
+  );
+
+  const formFazenda = (
+    <Gaveta aberta={formAberto} titulo="Adicionar fazenda" aoFechar={() => setFormAberto(false)} largura={520}
+      rodape={<><Botao variante="fantasma" onClick={() => setFormAberto(false)}>Cancelar</Botao><Botao variante="primario" icone="check" carregando={salvandoFazenda} onClick={() => void salvarFazenda()}>Salvar fazenda</Botao></>}>
+      <div className="hp-pf-campos">
+        <label data-erro={!!errosFazenda.fazenda_nome || undefined} className="largo"><span>Nome da fazenda</span><input value={fazenda.nome} onChange={onFazenda('nome', 'fazenda_nome')} placeholder="Ex.: Fazenda Boa Vista" />{errosFazenda.fazenda_nome ? <small>{errosFazenda.fazenda_nome}</small> : null}</label>
+        <label data-erro={!!errosFazenda.fazenda_municipio || undefined}><span>Município</span><input value={fazenda.municipio} onChange={onFazenda('municipio', 'fazenda_municipio')} placeholder="Petrolina - PE" />{errosFazenda.fazenda_municipio ? <small>{errosFazenda.fazenda_municipio}</small> : null}</label>
+        <label data-erro={!!errosFazenda.fazenda_area_total || undefined}><span>Área (ha)</span><input value={fazenda.area} onChange={onFazenda('area', 'fazenda_area_total')} inputMode="decimal" placeholder="120" />{errosFazenda.fazenda_area_total ? <small>{errosFazenda.fazenda_area_total}</small> : null}</label>
+        <label data-erro={!!errosFazenda.fazenda_latitude || undefined}><span>Latitude</span><input value={fazenda.latitude} onChange={onFazenda('latitude', 'fazenda_latitude')} inputMode="decimal" placeholder="-9.3891" />{errosFazenda.fazenda_latitude ? <small>{errosFazenda.fazenda_latitude}</small> : null}</label>
+        <label data-erro={!!errosFazenda.fazenda_longitude || undefined}><span>Longitude</span><input value={fazenda.longitude} onChange={onFazenda('longitude', 'fazenda_longitude')} inputMode="decimal" placeholder="-40.5027" />{errosFazenda.fazenda_longitude ? <small>{errosFazenda.fazenda_longitude}</small> : null}</label>
+        <div className="largo"><Botao tamanho="p" variante="secundario" icone="my_location" onClick={() => void usarLocalizacao()}>Usar minha localização</Botao></div>
+        <div className="largo">
+          <LimiteErro titulo="Não foi possível carregar o mapa." altura={300}>
+            <MapaEscolher lat={Number(fazenda.latitude)} lon={Number(fazenda.longitude)} municipio={fazenda.municipio}
+              aoMunicipio={(m) => setFazenda((f) => ({ ...f, municipio: m }))}
+              aoEscolher={(la, lo) => setFazenda((f) => ({ ...f, latitude: la.toFixed(6), longitude: lo.toFixed(6) }))} />
+          </LimiteErro>
+        </div>
+        {msgFazenda ? <p className="hp-pf-msg largo">{msgFazenda}</p> : null}
+      </div>
+    </Gaveta>
+  );
+
+  const area = propriedades.reduce((t, x) => t + Number(x.area_total || 0), 0);
+  const pct = Math.round(((itens.length - itens.filter((i) => !i.ok).length) / itens.length) * 100);
+  const pontos = propriedades.filter((x) => dentroDoBrasil(Number(x.latitude), Number(x.longitude)))
+    .map((x) => ({ id: x.id, nome: x.nome, lat: Number(x.latitude), lon: Number(x.longitude), areaHa: Number(x.area_total || 0), legenda: `${x.municipio} · ${Number(x.area_total || 0).toLocaleString('pt-BR')} ha` }));
+
+  const pedirTrocaSenha = async () => {
+    if (!user?.email) return;
+    setSenhaMsg('Enviando...');
+    try { const r = await pedirRedefinicaoSenha(user.email); setSenhaMsg(r.link_dev ? `${r.message} (desenvolvimento: link abaixo)` : r.message); setSenhaLink(r.link_dev || ''); }
+    catch (err) { setSenhaMsg(readApiError(err).message || 'Não foi possível enviar agora.'); }
+  };
+
   return (
-    <>
-      <div>
-        <h1 style={{ margin: '0', fontFamily: "'Plus Jakarta Sans', Inter, sans-serif", fontSize: '28px', lineHeight: '34px', fontWeight: 700, letterSpacing: '-.01em' }}>
-          Perfil
-        </h1>
-        <div style={{ fontSize: '12px', color: 'var(--hp-text-2)', marginTop: '4px' }}>
-          Seus dados, suas fazendas e preferências
+    <Animado chave={aba}>
+      <div className="hp-pg">
+        <div className="hp-pg-titulo">
+          <h1 style={{ margin: 0, fontFamily: "'Plus Jakarta Sans', Inter, sans-serif", fontSize: '28px', lineHeight: '34px', fontWeight: 700, letterSpacing: '-.01em' }}>Minha conta</h1>
+          <div style={{ fontSize: '12px', color: 'var(--hp-text-2)', marginTop: '4px' }}>{isTecnico ? 'Seus dados e as propriedades que você acompanha' : 'Seus dados, suas fazendas e a segurança da conta'}</div>
+        </div>
+
+        <aside className="hp-pg-id" aria-label="Identificação">
+          <div className="hp-pg-id-topo">
+            <span className="hp-pf-av hp-pg-av">{iniciais(user?.nome || '')}</span>
+            <h2>{user?.nome}</h2>
+            <span className="hp-pg-papel"><span className="hp-ic" aria-hidden="true">{isTecnico ? 'engineering' : 'agriculture'}</span>{papel}</span>
+          </div>
+          <dl className="hp-pg-id-dados">
+            <div><dt><span className="hp-ic" aria-hidden="true">mail</span>E-mail</dt><dd>{user?.email || '—'}</dd></div>
+            <div><dt><span className="hp-ic" aria-hidden="true">call</span>Telefone</dt><dd>{user?.telefone || '—'}</dd></div>
+            <div><dt><span className="hp-ic" aria-hidden="true">badge</span>{(user?.cpf_cnpj || '').replace(/\D/g, '').length > 11 ? 'CNPJ' : 'CPF'}</dt><dd>{user?.cpf_cnpj ? docMascarado(user.cpf_cnpj) : '—'}</dd></div>
+            <div><dt><span className="hp-ic" aria-hidden="true">home_work</span>{isTecnico ? 'Acompanha' : 'Fazendas'}</dt><dd>{propriedades.length} · {area.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ha</dd></div>
+          </dl>
+          <div className="hp-pg-comp">
+            <div className="hp-pg-comp-cab"><span>Perfil {pct}% completo</span>{pct < 100 ? <button type="button" onClick={() => setAba('dados')}>Completar</button> : <span className="hp-ic" aria-hidden="true">verified</span>}</div>
+            <i><b data-gsap="faixa" style={{ width: `${pct}%` }} /></i>
+            {pct < 100 ? <small>Falta: {itens.filter((x) => !x.ok).map((x) => x.texto.toLowerCase()).join(', ')}</small> : null}
+          </div>
+          <div className="hp-pg-id-pe">
+            <button type="button" className="hp-pg-tema" onClick={toggleTheme}><span className="hp-ic" aria-hidden="true">{theme === 'dark' ? 'light_mode' : 'dark_mode'}</span>{theme === 'dark' ? 'Tema claro' : 'Tema escuro'}</button>
+            <button type="button" className="hp-pg-sair" onClick={() => void sair()}><span className="hp-ic" aria-hidden="true">logout</span>Sair</button>
+          </div>
+        </aside>
+
+        <nav className="hp-pg-abas" role="tablist" aria-label="Seções da conta">
+          {([['visao', 'Visão geral', 'space_dashboard'], ['dados', 'Dados pessoais', 'person'], ['fazendas', isTecnico ? 'Propriedades' : 'Fazendas', 'home_work'], ['seguranca', 'Segurança e privacidade', 'shield_lock']] as const).map(([k, r, i]) => (
+            <button key={k} type="button" role="tab" aria-selected={aba === k} onClick={() => setAba(k)}><span className="hp-ic" aria-hidden="true">{i}</span>{r}</button>
+          ))}
+        </nav>
+
+        <div className="hp-pg-corpo">
+
+          {aba === 'visao' ? (<>
+            <section className="hp-pf-card hp-pg-mapa" aria-label="Mapa das fazendas">
+              <header className="hp-pf-card-cab"><h2>{isTecnico ? 'Propriedades no mapa' : 'Suas fazendas no mapa'}</h2><button type="button" className="hp-pg-link" onClick={() => setAba('fazendas')}>Ver lista</button></header>
+              {pontos.length ? <LimiteErro titulo="Não foi possível carregar o mapa." altura={280}><MapaFazenda pontos={pontos} altura={280} aoClicar={(id) => navigate(`/cadastros/propriedades/${id}`)} /></LimiteErro>
+                : <p className="hp-pf-vazio">Nenhuma fazenda com localização. <button type="button" className="hp-pg-link" onClick={() => setFormAberto(true)}>Adicionar fazenda</button></p>}
+            </section>
+            <dl className="hp-pf-stats hp-pg-stats">
+              <div><dt>Fazendas</dt><dd>{propriedades.length}</dd></div>
+              <div><dt>Área total</dt><dd>{area.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} <small>ha</small></dd></div>
+              <div><dt>Lotes monitorados</dt><dd>{nLotes}</dd></div>
+              <div><dt>Alertas que você resolveu</dt><dd>{meusAlertas.length}</dd></div>
+            </dl>
+            <section className="hp-pf-card" aria-label="Atividade recente"><header className="hp-pf-card-cab"><h2>Atividade recente</h2><small>alertas resolvidos por você</small></header><Atividade alertas={meusAlertas} /></section>
+          </>) : null}
+
+          {aba === 'dados' ? (<>
+            {itens.some((x) => !x.ok) ? <section className="hp-pf-card"><header className="hp-pf-card-cab"><h2>Complete seu perfil</h2><small>dados completos melhoram os alertas e o contato da equipe</small></header><Checklist itens={itens} /></section> : null}
+            {formDados}
+          </>) : null}
+
+          {aba === 'fazendas' ? fazendas : null}
+
+          {aba === 'seguranca' ? (<>
+            <section className="hp-pf-card" aria-label="Senha">
+              <header className="hp-pf-card-cab"><h2>Senha</h2><small>enviamos um link para o seu e-mail; ele vale 30 minutos</small></header>
+              <div className="hp-pf-sessao"><span><b>Alterar senha</b><small>{senhaMsg || `O link vai para ${user?.email ?? 'o seu e-mail'}.`}</small>{senhaLink ? <a className="hp-pg-link" href={senhaLink}>Abrir link de redefinição</a> : null}</span><Botao variante="secundario" icone="key" onClick={() => void pedirTrocaSenha()}>Enviar link</Botao></div>
+            </section>
+            <section className="hp-pf-card" aria-label="Privacidade">
+              <header className="hp-pf-card-cab"><h2>Privacidade e termos</h2><small>Lei Geral de Proteção de Dados (LGPD)</small></header>
+              <ul className="hp-pg-docs">
+                <li><span className="hp-ic" aria-hidden="true">description</span><span><b>Termos de Uso</b><small>Regras de uso do HarvestPoint e limites das recomendações.</small></span><Link to="/termos">Ler</Link></li>
+                <li><span className="hp-ic" aria-hidden="true">policy</span><span><b>Política de Privacidade</b><small>Quais dados guardamos, para quê, e seus direitos (art. 18).</small></span><Link to="/privacidade">Ler</Link></li>
+                <li><span className="hp-ic" aria-hidden="true">mail</span><span><b>Pedir acesso, correção ou exclusão dos dados</b><small>Escreva para a equipe responsável pelo projeto.</small></span><Link to="/privacidade#direitos">Como pedir</Link></li>
+              </ul>
+            </section>
+            {sessao}
+          </>) : null}
         </div>
       </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 280px) 1fr', gap: '20px', alignItems: 'start' }}>
-        {/* Cartão de identificação */}
-        <div style={{ ...cartao, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
-          <div style={{ width: '72px', height: '72px', borderRadius: '50%', background: 'var(--hp-accent)', color: '#FFFFFF', fontSize: '22px', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            {iniciais(user?.nome)}
-          </div>
-          <div style={{ fontFamily: "'Plus Jakarta Sans', Inter, sans-serif", fontSize: '16px', fontWeight: 700, marginTop: '14px' }}>
-            {user?.nome ?? 'Usuário'}
-          </div>
-          <div style={{ fontSize: '13px', color: 'var(--hp-text-2)', marginTop: '2px' }}>
-            {isTecnico ? 'Técnico de campo' : 'Proprietário'}
-          </div>
-          <div style={{ fontSize: '12px', color: 'var(--hp-text-2)', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--hp-border)', width: '100%' }}>
-            {isTecnico
-              ? `Acompanha ${propriedades.length} propriedade(s)`
-              : propriedades.length > 0
-                ? `${propriedades.length} fazenda(s) cadastrada(s)`
-                : 'Nenhuma fazenda cadastrada ainda'}
-          </div>
-          <button type="button" style={{ ...botao, marginTop: '16px', background: 'var(--hp-critico-bg)', color: 'var(--hp-critico)', border: 'none' }} onClick={sair}>
-            <span style={{ fontFamily: "'Material Symbols Outlined'", fontSize: '18px', lineHeight: 1 }}>logout</span>
-            Sair
-          </button>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          {/* Dados pessoais */}
-          <div style={cartao}>
-            <div style={secao}>DADOS PESSOAIS</div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-              <Campo label="Nome completo" erro={erros.nome}>
-                <input style={bordaErro(erros.nome)} value={dados.nome} onChange={onDado('nome')} />
-              </Campo>
-              <Campo label="Telefone" erro={erros.telefone}>
-                <input style={bordaErro(erros.telefone)} value={dados.telefone} onChange={onDado('telefone')} placeholder="(87) 99123-4567" />
-              </Campo>
-              <Campo label="E-mail profissional" erro={erros.email} largo>
-                <input style={bordaErro(erros.email)} value={dados.email} onChange={onDado('email')} type="email" />
-              </Campo>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '10px', marginTop: '16px' }}>
-              {mensagem ? <span style={{ fontSize: '12px', color: 'var(--hp-text-2)', marginRight: 'auto' }}>{mensagem}</span> : null}
-              <button type="button" style={botao} disabled={!mudou || salvando} onClick={() => { setDados(original); setErros({}); }}>
-                Cancelar
-              </button>
-              <button type="button" style={{ ...botaoPrincipal, opacity: mudou ? 1 : 0.5 }} disabled={!mudou || salvando} onClick={salvarDados}>
-                {salvando ? 'Salvando...' : 'Salvar alterações'}
-              </button>
-            </div>
-          </div>
-
-          {/* Fazendas */}
-          <div style={cartao}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
-              <div style={{ ...secao, marginBottom: 0 }}>{isTecnico ? 'PROPRIEDADES ACOMPANHADAS' : 'MINHAS FAZENDAS'}</div>
-              {!formAberto ? (
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  {isTecnico && (
-                    <button type="button" style={botao} onClick={() => navigate('/cadastros/propriedades')}>
-                      Gerenciar em Cadastros
-                    </button>
-                  )}
-                  <button type="button" style={botaoPrincipal} onClick={() => { setFormAberto(true); setMsgFazenda(''); }}>
-                    <span style={{ fontFamily: "'Material Symbols Outlined'", fontSize: '18px', lineHeight: 1 }}>add</span>
-                    Adicionar propriedade
-                  </button>
-                </div>
-              ) : null}
-            </div>
-
-            {propriedades.length === 0 ? (
-              <div style={{ fontSize: '13px', color: 'var(--hp-text-2)', marginTop: '14px', background: 'var(--hp-surface-2)', padding: '14px', borderRadius: '12px' }}>
-                <div style={{ fontWeight: 600, color: 'var(--hp-text)', marginBottom: '4px' }}>
-                  Nenhuma propriedade vinculada à sua conta ainda.
-                </div>
-                <div>
-                  Se você optou por deixar a fazenda em branco no cadastro, clique em <b>"Adicionar propriedade"</b> acima e informe os 4 dados essenciais: <b>Nome, Município, Área e Coordenadas (Latitude e Longitude)</b>.
-                </div>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '12px' }}>
-                {propriedades.map((p) => (
-                  <div key={p.id} style={{ border: '1px solid var(--hp-border)', borderRadius: '12px', padding: '12px 14px', display: 'flex', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
-                    <div>
-                      <div style={{ fontSize: '14px', fontWeight: 600 }}>{p.nome}</div>
-                      <div style={{ fontSize: '12px', color: 'var(--hp-text-2)', marginTop: '2px' }}>
-                        {p.municipio} · {p.area_total} ha{isTecnico && p.produtor ? ` · ${p.produtor}` : ''}
-                      </div>
-                    </div>
-                    <div style={{ fontSize: '12px', color: 'var(--hp-text-2)', fontVariantNumeric: 'tabular-nums' }}>
-                      {Number(p.latitude).toFixed(4)}, {Number(p.longitude).toFixed(4)}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {formAberto ? (
-              <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid var(--hp-border)' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <Campo label="Nome da fazenda" erro={errosFazenda.fazenda_nome} largo>
-                    <input style={bordaErro(errosFazenda.fazenda_nome)} value={fazenda.nome} onChange={onFazenda('nome', 'fazenda_nome')} placeholder="Ex.: Fazenda Boa Vista" />
-                  </Campo>
-                  <Campo label="Município" erro={errosFazenda.fazenda_municipio}>
-                    <input style={bordaErro(errosFazenda.fazenda_municipio)} value={fazenda.municipio} onChange={onFazenda('municipio', 'fazenda_municipio')} placeholder="Petrolina - PE" />
-                  </Campo>
-                  <Campo label="Área (ha)" erro={errosFazenda.fazenda_area_total}>
-                    <input style={bordaErro(errosFazenda.fazenda_area_total)} value={fazenda.area} onChange={onFazenda('area', 'fazenda_area_total')} inputMode="decimal" placeholder="120" />
-                  </Campo>
-                  <Campo label="Latitude" erro={errosFazenda.fazenda_latitude}>
-                    <input style={bordaErro(errosFazenda.fazenda_latitude)} value={fazenda.latitude} onChange={onFazenda('latitude', 'fazenda_latitude')} inputMode="decimal" placeholder="-9.3891" />
-                  </Campo>
-                  <Campo label="Longitude" erro={errosFazenda.fazenda_longitude}>
-                    <input style={bordaErro(errosFazenda.fazenda_longitude)} value={fazenda.longitude} onChange={onFazenda('longitude', 'fazenda_longitude')} inputMode="decimal" placeholder="-40.5027" />
-                  </Campo>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '14px', flexWrap: 'wrap' }}>
-                  <button type="button" style={botao} onClick={usarLocalizacao}>
-                    <span style={{ fontFamily: "'Material Symbols Outlined'", fontSize: '18px', lineHeight: 1 }}>my_location</span>
-                    Usar minha localização
-                  </button>
-                  <span style={{ flex: 1 }} />
-                  <button type="button" style={botao} onClick={() => { setFormAberto(false); setErrosFazenda({}); }}>
-                    Cancelar
-                  </button>
-                  <button type="button" style={botaoPrincipal} disabled={salvandoFazenda} onClick={salvarFazenda}>
-                    {salvandoFazenda ? 'Salvando...' : 'Salvar fazenda'}
-                  </button>
-                </div>
-              </div>
-            ) : null}
-            {msgFazenda ? <div style={{ fontSize: '12px', color: 'var(--hp-text-2)', marginTop: '10px' }}>{msgFazenda}</div> : null}
-          </div>
-
-          {/* Preferências */}
-          <div style={cartao}>
-            <div style={secao}>PREFERÊNCIAS</div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
-              <div>
-                <div style={{ fontSize: '13px', fontWeight: 600 }}>Perfil de acesso</div>
-                <div style={{ fontSize: '12px', color: 'var(--hp-text-2)', marginTop: '2px' }}>
-                  {isTecnico ? 'Técnico de campo: vê todas as propriedades e acessa os Cadastros' : 'Proprietário: vê só as próprias fazendas'}
-                </div>
-              </div>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginTop: '16px' }}>
-              <div>
-                <div style={{ fontSize: '13px', fontWeight: 600 }}>Modo noturno</div>
-                <div style={{ fontSize: '12px', color: 'var(--hp-text-2)', marginTop: '2px' }}>Fica salvo neste navegador</div>
-              </div>
-              <button type="button" style={botao} onClick={toggleTheme}>
-                <span style={{ fontFamily: "'Material Symbols Outlined'", fontSize: '18px', lineHeight: 1 }}>{theme === 'dark' ? 'light_mode' : 'dark_mode'}</span>
-                {theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'}
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </>
+      {formFazenda}
+    </Animado>
   );
 }

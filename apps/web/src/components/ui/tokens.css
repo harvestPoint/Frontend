@@ -1,0 +1,45 @@
+/* Tokens da base de componentes (Fase 3 do redesign).
+   As cores continuam em index.css (--hp-*); aqui ficam espaço, raio, alturas,
+   foco, as cores de ação/selos com contraste ≥ 4.5:1 e o color-scheme, que faz
+   os controles nativos (data, rolagem, autofill) seguirem o tema. */
+
+:root {
+  color-scheme: light;
+
+  /* Espaço: passos de 4/8 px */
+  --hp-esp-1: 4px;  --hp-esp-2: 8px;  --hp-esp-3: 12px; --hp-esp-4: 16px; --hp-esp-5: 20px;
+  --hp-esp-6: 24px; --hp-esp-7: 32px; --hp-esp-8: 40px; --hp-esp-9: 48px; --hp-esp-10: 64px;
+
+  /* Raio */
+  --hp-raio-p: 8px; --hp-raio-m: 12px; --hp-raio-g: 16px;
+
+  /* Altura de controles (botão, campo, lista) */
+  --hp-controle-p: 36px; --hp-controle-m: 44px;
+
+  /* Foco visível */
+  --hp-foco: 0 0 0 3px var(--hp-accent-soft);
+
+  /* Botão principal: verde com texto branco a 5:1 */
+  --hp-acao: #55735C; --hp-acao-hover: #46614C; --hp-acao-texto: #FFFFFF;
+  --hp-perigo: #9C3E33; --hp-perigo-hover: #833329; --hp-perigo-texto: #FFFFFF;
+
+  /* Texto dos selos sobre o fundo claro de cada tom (≥ 4.5:1) */
+  --hp-selo-verde: #3F6B4A;  --hp-selo-verde-bg: var(--hp-accent-soft);
+  --hp-selo-ambar: #855415;  --hp-selo-ambar-bg: var(--hp-atencao-bg);
+  --hp-selo-verm: #9C3E33;   --hp-selo-verm-bg: var(--hp-critico-bg);
+  --hp-selo-azul: #2F6189;   --hp-selo-azul-bg: var(--hp-info-bg);
+  --hp-selo-cinza: #55574E;  --hp-selo-cinza-bg: var(--hp-surface-2);
+
+  /* Elevação */
+  --hp-sombra-1: 0 1px 2px rgba(22, 21, 15, .06);
+  --hp-sombra-2: 0 16px 40px rgba(22, 21, 15, .16);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --hp-acao: #8FB596; --hp-acao-hover: #A9C9AE; --hp-acao-texto: #0E1A12;
+  --hp-perigo: #E2897D; --hp-perigo-hover: #EBA196; --hp-perigo-texto: #1A0C0A;
+  --hp-selo-verde: #8FB596; --hp-selo-ambar: #E0B074; --hp-selo-verm: #E2897D; --hp-selo-azul: #7FA8C9; --hp-selo-cinza: #B9BAAE;
+  --hp-sombra-1: 0 1px 2px rgba(0, 0, 0, .4);
+  --hp-sombra-2: 0 16px 40px rgba(0, 0, 0, .55);
+}

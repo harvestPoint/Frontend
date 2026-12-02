@@ -1,0 +1,65 @@
+/* Propriedades — mapa geral + cartões com satélite. Reaproveita indicadores/filtros de produtores.css */
+.hp-pp-sat { position: relative; overflow: hidden; aspect-ratio: 16 / 9; background: var(--hp-surface-2); }
+.hp-pp-sat img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .6s ease; }
+.hp-pp-sat--vazio { display: grid; place-items: center; align-content: center; gap: 4px; color: var(--hp-text-3); }
+.hp-pp-sat--vazio .hp-ic { font-size: 28px; }
+.hp-pp-sat--vazio small { font-size: 12px; }
+.hp-pp-alvo { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 4px rgba(0, 0, 0, .25), 0 0 0 9px color-mix(in srgb, var(--hp-accent) 45%, transparent); animation: hpPpPulso 2.2s ease-in-out infinite; }
+.hp-pp-alvo::after { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--hp-accent); }
+@keyframes hpPpPulso { 50% { box-shadow: 0 0 0 4px rgba(0, 0, 0, .25), 0 0 0 16px transparent; } }
+.hp-pp-cred { position: absolute; right: 6px; bottom: 4px; padding: 1px 5px; border-radius: 4px; background: rgba(0, 0, 0, .45); color: #fff; font-size: 9.5px; }
+
+.hp-pr-acoes .perigo:hover { color: var(--hp-critico); border-color: var(--hp-critico); }
+
+/* ocupação */
+.hp-pp-ocup { display: flex; flex-direction: column; gap: 6px; }
+.hp-pp-ocup > span { display: flex; align-items: baseline; justify-content: space-between; }
+.hp-pp-ocup > span small { font-size: 12px; font-weight: 600; color: var(--hp-text-2); }
+.hp-pp-ocup > span b { font: 700 15px/1 Inter, sans-serif; font-variant-numeric: tabular-nums; }
+.hp-pp-ocup i { height: 8px; border-radius: 999px; background: var(--hp-surface-2); overflow: hidden; }
+.hp-pp-ocup i b { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--hp-accent), color-mix(in srgb, var(--hp-accent) 65%, var(--hp-selo-ambar))); }
+.hp-pp-ocup > small { font-size: 11.5px; color: var(--hp-text-3); font-variant-numeric: tabular-nums; }
+
+/* A */
+.hp-pp-cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--hp-esp-4); }
+.hp-pp-cartao { display: flex; flex-direction: column; overflow: hidden; background: var(--hp-surface); border: 1px solid var(--hp-border); border-radius: var(--hp-raio-g); transition: border-color .2s, transform .2s, box-shadow .2s; }
+.hp-pp-cartao:hover { border-color: var(--hp-selo-verde); transform: translateY(-3px); box-shadow: 0 14px 30px rgba(0, 0, 0, .14); }
+.hp-pp-cartao:hover .hp-pp-sat img { transform: scale(1.06); }
+.hp-pp-corpo { flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 16px 18px; }
+.hp-pp-corpo header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.hp-pp-corpo header > span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.hp-pp-corpo header b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hp-pp-corpo header small { display: inline-flex; align-items: center; gap: 3px; font-size: 12.5px; color: var(--hp-text-2); }
+.hp-pp-corpo header small .hp-ic { font-size: 15px; }
+.hp-pp-corpo footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--hp-border); }
+.hp-pp-mini { display: inline-flex; gap: 14px; font-size: 12.5px; color: var(--hp-text-2); }
+.hp-pp-mini b { color: var(--hp-text); font-variant-numeric: tabular-nums; }
+
+/* formulário na gaveta */
+.hp-pp-form { display: flex; flex-direction: column; gap: 14px; }
+.hp-pp-form label { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 12px; font-weight: 600; color: var(--hp-text-2); }
+.hp-pp-form input { height: 42px; padding: 0 12px; border: 1px solid var(--hp-input-border); border-radius: 10px; background: var(--hp-surface); color: var(--hp-text); font-size: 14px; }
+.hp-pp-form input:focus { outline: 2px solid var(--hp-accent); outline-offset: 1px; }
+.hp-pp-form-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.hp-pp-form-erro { padding: 10px 12px; border-radius: 10px; background: var(--hp-critico-bg); color: var(--hp-critico); font-size: 13px; }
+.hp-pp-form-geo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.hp-pp-form-geo small { font-size: 12px; color: var(--hp-text-2); }
+.hp-pp-form-previa { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: var(--hp-text-2); }
+.hp-pp-form-previa .hp-pp-sat { border-radius: 12px; border: 1px solid var(--hp-border); }
+
+@media (max-width: 1100px) {
+}
+@media (max-width: 767px) {
+}
+@media (prefers-reduced-motion: reduce) { .hp-pp-alvo { animation: none; } .hp-pp-sat img { transition: none; } }
+
+/* cartão do detalhe (B) e ajustes */
+
+/* mapa geral e link do cartão */
+.hp-pp-mapa-geral { border-radius: var(--hp-raio-g); overflow: hidden; border: 1px solid var(--hp-border); isolation: isolate; }
+.hp-pp-cartao-foto { position: relative; display: block; color: inherit; }
+.hp-pp-ver { position: absolute; right: 10px; top: 10px; display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 999px; background: rgba(0, 0, 0, .55); color: #fff; font: 600 12px/1 Inter, sans-serif; opacity: 0; transform: translateY(-4px); transition: opacity .2s, transform .2s; backdrop-filter: blur(6px); }
+.hp-pp-ver .hp-ic { font-size: 15px; }
+.hp-pp-cartao:hover .hp-pp-ver, .hp-pp-cartao-foto:focus-visible .hp-pp-ver { opacity: 1; transform: none; }
+.hp-pp-nome { color: var(--hp-text); font-size: 16px; font-weight: 700; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hp-pp-nome:hover { color: var(--hp-selo-verde); text-decoration: underline; }

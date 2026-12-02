@@ -1,6 +1,6 @@
 // apps/web/src/contexts/AuthContext.tsx
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { fetchMe, logoutRequest, type AuthUser } from '@/lib/api';
+import { EVENTO_SESSAO_EXPIRADA, fetchMe, logoutRequest, type AuthUser } from '@/lib/api';
 
 export type UserRole = 'proprietario' | 'tecnico';
 
@@ -35,9 +35,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // token recusado pelo servidor (expirou ou a senha foi trocada): volta para o login
+  useEffect(() => {
+    const sair = () => setUser(null);
+    window.addEventListener(EVENTO_SESSAO_EXPIRADA, sair);
+    return () => window.removeEventListener(EVENTO_SESSAO_EXPIRADA, sair);
+  }, []);
+
   const login = (u: AuthUser) => setUser(u);
   const logout = async () => {
-    await logoutRequest();
+    // sai mesmo se o servidor não responder (o token local já é apagado)
+    try { await logoutRequest(); } catch { /* sem conexão: a sessão local é encerrada igual */ }
     setUser(null);
   };
 

@@ -54,7 +54,7 @@ export async function buscarClimaRegiao(latitude: number, longitude: number): Pr
   });
 
   // fetch (e não o axios do projeto) porque esta API é externa: não passa pelo backend nem leva o token
-  const resp = await fetch(`https://api.open-meteo.com/v1/forecast?${params.toString()}`);
+  const resp = await fetch(`https://api.open-meteo.com/v1/forecast?${params.toString()}`, { signal: AbortSignal.timeout(15000) });
   if (!resp.ok) throw new Error(`Open-Meteo respondeu ${resp.status}`);
   const json = (await resp.json()) as OpenMeteoResposta;
 

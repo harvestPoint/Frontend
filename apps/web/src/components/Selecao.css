@@ -1,0 +1,77 @@
+/* Lista de escolha própria (Selecao.tsx). Usa as cores do tema (--hp-*),
+   então fica certa no claro e no escuro. */
+
+.hp-sel {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 14px;
+  border: 1px solid var(--hp-input-border);
+  border-radius: 12px;
+  background: var(--hp-bg);
+  color: var(--hp-text);
+  font: 500 14px/1.2 Inter, sans-serif;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease-out, box-shadow 150ms ease-out;
+}
+.hp-sel--filtro { width: auto; background: var(--hp-surface); font-size: 13px; font-weight: 600; }
+.hp-sel:hover:not(:disabled) { border-color: var(--hp-text-3); }
+.hp-sel:focus-visible, .hp-sel.aberta { outline: none; border-color: var(--hp-accent); box-shadow: 0 0 0 3px var(--hp-accent-soft); }
+.hp-sel.invalido { border-color: var(--hp-critico); }
+.hp-sel:disabled { cursor: not-allowed; opacity: .6; }
+
+.hp-sel-valor { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hp-sel-valor.vazio { color: var(--hp-text-3); }
+.hp-sel-seta {
+  font-family: 'Material Symbols Outlined'; font-feature-settings: 'liga' 1; font-size: 20px; line-height: 1;
+  color: var(--hp-text-2); flex-shrink: 0; transition: transform 150ms ease-out;
+}
+.hp-sel.aberta .hp-sel-seta { transform: rotate(180deg); }
+
+/* A lista aberta (num portal, por cima de tudo) */
+.hp-sel-lista {
+  position: fixed;
+  z-index: 1000;
+  max-width: min(420px, calc(100vw - 24px));
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--hp-elevated);
+  border: 1px solid var(--hp-border);
+  border-radius: 12px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .18), 0 2px 6px rgba(0, 0, 0, .08);
+  font: 500 14px/1.3 Inter, sans-serif;
+  color: var(--hp-text);
+  animation: hpSelAbre 140ms ease-out;
+}
+[data-theme="dark"] .hp-sel-lista { box-shadow: 0 16px 40px rgba(0, 0, 0, .55), 0 2px 6px rgba(0, 0, 0, .3); }
+
+.hp-sel-op {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px 10px 8px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+.hp-sel-op.ativa { background: var(--hp-surface-2); }
+.hp-sel-op.escolhida { color: var(--hp-accent); font-weight: 600; }
+.hp-sel-op.escolhida.ativa { background: var(--hp-accent-soft); }
+.hp-sel-op-txt { flex: 1; min-width: 0; }
+.hp-sel-check { font-family: 'Material Symbols Outlined'; font-feature-settings: 'liga' 1; font-size: 18px; line-height: 1; color: var(--hp-accent); }
+
+@keyframes hpSelAbre { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .hp-sel-lista { animation: none; }
+  .hp-sel, .hp-sel-seta { transition: none; }
+}
+/* No celular, alvos maiores para o dedo */
+@media (pointer: coarse) {
+  .hp-sel-op { min-height: 46px; }
+}

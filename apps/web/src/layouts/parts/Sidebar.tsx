@@ -11,17 +11,19 @@ interface NavItemProps {
   icon: string;
   label: string;
   badge?: number;
+  aoNavegar?: () => void;
 }
 
-function NavItem({ to, icon, label, badge }: NavItemProps) {
+function NavItem({ to, icon, label, badge, aoNavegar }: NavItemProps) {
   return (
     <NavLink
       to={to}
+      onClick={aoNavegar}
       style={({ isActive }) => ({
         display: 'flex',
         alignItems: 'center',
         gap: '10px',
-        height: '44px',
+        height: 'clamp(30px, 4.3vh, 40px)',
         padding: '0 12px',
         borderRadius: '10px',
         fontSize: '13px',
@@ -62,7 +64,7 @@ function NavItem({ to, icon, label, badge }: NavItemProps) {
 
 function GroupLabel({ children }: { children: React.ReactNode }) {
   return (
-    <div style={{ fontSize: '11px', lineHeight: '14px', fontWeight: 700, letterSpacing: '.08em', color: 'var(--hp-text-3)', padding: '14px 12px 6px' }}>
+    <div style={{ fontSize: '11px', lineHeight: '14px', fontWeight: 700, letterSpacing: '.08em', color: 'var(--hp-text-3)', padding: 'clamp(6px, 1.2vh, 12px) 12px clamp(2px, .5vh, 6px)' }}>
       {children}
     </div>
   );
@@ -70,13 +72,14 @@ function GroupLabel({ children }: { children: React.ReactNode }) {
 
 interface SidebarProps {
   alertasPendentes?: number;
+  /** No celular, fecha o menu ao escolher um destino */
+  aoNavegar?: () => void;
 }
 
-export default function Sidebar({ alertasPendentes = 0 }: SidebarProps) {
+export default function Sidebar({ alertasPendentes = 0, aoNavegar }: SidebarProps) {
   const { user, isTecnico } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const [cadastrosOpen, setCadastrosOpen] = useState(true);
   const [sensoresCount, setSensoresCount] = useState<number | null>(null);
 
   useEffect(() => {
@@ -92,73 +95,70 @@ export default function Sidebar({ alertasPendentes = 0 }: SidebarProps) {
   const badgeAlertas = location.pathname === '/alertas' ? undefined : (alertasPendentes > 0 ? alertasPendentes : undefined);
 
   return (
-    <div style={{ width: '264px', flex: '0 0 264px', background: 'var(--hp-surface)', borderRight: '1px solid var(--hp-border)', display: 'flex', flexDirection: 'column' }}>
-      <div style={{ height: '72px', padding: '0 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div>
-          <Logo size={34} />
-          <div style={{ fontSize: '11px', color: 'var(--hp-text-2)', marginTop: '2px', paddingLeft: '44px' }}>
-            {user?.propriedade || 'Vale do São Francisco'}
+    <nav className="hp-shell-lado" data-shell="menu" aria-label="Menu principal">
+      <div style={{ height: '64px', flexShrink: 0, padding: '0 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        {/* Emblema à esquerda; nome e subtítulo empilhados e alinhados à direita dele */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+          <Logo size={36} showText={false} />
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontFamily: "'Plus Jakarta Sans', Inter, sans-serif", fontSize: '18px', fontWeight: 800, letterSpacing: '-.02em', lineHeight: 1.1 }}>
+              <span style={{ color: 'var(--hp-logo-harvest)' }}>Harvest</span>
+              <span style={{ color: 'var(--hp-logo-point)' }}>Point</span>
+            </div>
+            <div style={{ fontSize: '11.5px', lineHeight: '15px', color: 'var(--hp-text-2)', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {user?.propriedade || 'Vale do São Francisco'}
+            </div>
           </div>
         </div>
       </div>
 
-      <div style={{ flex: 1, padding: '8px 12px 0', overflow: 'auto' }}>
+      <div className="hp-shell-nav" style={{ flex: 1, minHeight: 0, padding: '2px 12px 6px', overflowY: 'auto', overscrollBehavior: 'contain' }}>
         <GroupLabel>VISÃO GERAL</GroupLabel>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-          <NavItem to="/" icon="dashboard" label="Dashboard" />
-          <NavItem to="/alertas" icon="warning" label="Alertas" badge={badgeAlertas} />
+          <NavItem to="/" icon="dashboard" label="Dashboard" aoNavegar={aoNavegar} />
+          <NavItem to="/alertas" icon="warning" label="Alertas" aoNavegar={aoNavegar} badge={badgeAlertas} />
         </div>
 
         <GroupLabel>OPERAÇÃO</GroupLabel>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-          <NavItem to="/lotes" icon="grid_view" label="Lotes" />
-          <NavItem to="/leituras" icon="sensors" label="Leituras IoT" />
-          <NavItem to="/automacao" icon="water_drop" label="Automação" />
+          <NavItem to="/lotes" icon="grid_view" label="Lotes" aoNavegar={aoNavegar} />
+          <NavItem to="/leituras" icon="sensors" label="Leituras IoT" aoNavegar={aoNavegar} />
         </div>
 
         <GroupLabel>INTELIGÊNCIA</GroupLabel>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-          <NavItem to="/inteligencia/colheita" icon="event_available" label="Janela de colheita" />
-          <NavItem to="/inteligencia/exportacao" icon="public" label="Janela de exportação" />
+          <NavItem to="/inteligencia/colheita" icon="event_available" label="Janela de colheita" aoNavegar={aoNavegar} />
+          <NavItem to="/inteligencia/exportacao" icon="public" label="Janela de exportação" aoNavegar={aoNavegar} />
         </div>
 
         <GroupLabel>MERCADO &amp; LOGÍSTICA</GroupLabel>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-          <NavItem to="/mercado" icon="payments" label="Mercado" />
-          <NavItem to="/logistica" icon="local_shipping" label="Logística" />
+          <NavItem to="/mercado" icon="payments" label="Mercado" aoNavegar={aoNavegar} />
+          <NavItem to="/logistica" icon="local_shipping" label="Logística" aoNavegar={aoNavegar} />
         </div>
 
         {isTecnico && (
           <>
-            <div
-              style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 12px 6px', cursor: 'pointer' }}
-              onClick={() => setCadastrosOpen((v) => !v)}
-            >
-              <span style={{ fontSize: '11px', lineHeight: '14px', fontWeight: 700, letterSpacing: '.08em', color: 'var(--hp-text-3)' }}>CADASTROS</span>
-              <span style={{ fontFamily: "'Material Symbols Outlined'", fontSize: '18px', lineHeight: 1, color: 'var(--hp-text-3)' }}>
-                {cadastrosOpen ? 'expand_less' : 'expand_more'}
-              </span>
+            <GroupLabel>CADASTROS</GroupLabel>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              <NavItem to="/cadastros/produtores" icon="groups" label="Produtores" aoNavegar={aoNavegar} />
+              <NavItem to="/cadastros/propriedades" icon="location_on" label="Propriedades" aoNavegar={aoNavegar} />
+              <NavItem to="/cadastros/culturas" icon="potted_plant" label="Culturas" aoNavegar={aoNavegar} />
+              <NavItem to="/cadastros/sensores" icon="memory" label="Sensores" aoNavegar={aoNavegar} />
             </div>
-            {cadastrosOpen && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                <NavItem to="/cadastros/produtores" icon="groups" label="Produtores" />
-                <NavItem to="/cadastros/propriedades" icon="location_on" label="Propriedades" />
-                <NavItem to="/cadastros/culturas" icon="potted_plant" label="Culturas" />
-                <NavItem to="/cadastros/sensores" icon="memory" label="Sensores" />
-              </div>
-            )}
           </>
         )}
       </div>
 
-      <div style={{ borderTop: '1px solid var(--hp-border)', padding: '14px 16px' }}>
+      <div style={{ flexShrink: 0, borderTop: '1px solid var(--hp-border)', padding: '12px 16px' }}>
         <div style={{ fontSize: '12px', color: 'var(--hp-text-2)', display: 'flex', alignItems: 'center', gap: '6px' }}>
           <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: sensoresCount && sensoresCount > 0 ? 'var(--hp-accent)' : 'var(--hp-atencao)', display: 'inline-block' }} />
           {sensoresCount != null ? `${sensoresCount} sensor(es) on-line` : 'Rede ESP-32'}
         </div>
-        <div
-          style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '12px', cursor: 'pointer' }}
-          onClick={() => navigate('/conta')}
+        <button
+          type="button"
+          style={{ width: '100%', border: 0, background: 'transparent', padding: 0, textAlign: 'left', color: 'var(--hp-text)', display: 'flex', alignItems: 'center', gap: '10px', marginTop: '10px', cursor: 'pointer' }}
+          onClick={() => { aoNavegar?.(); navigate('/conta'); }}
         >
           <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: 'var(--hp-accent)', color: '#FFFFFF', fontSize: '13px', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             {iniciais(user?.nome)}
@@ -167,8 +167,8 @@ export default function Sidebar({ alertasPendentes = 0 }: SidebarProps) {
             <div style={{ fontSize: '13px', lineHeight: '16px', fontWeight: 600 }}>{user?.nome ?? 'Convidado'}</div>
             <div style={{ fontSize: '12px', color: 'var(--hp-text-2)' }}>{isTecnico ? 'Técnico de campo' : 'Produtor'}</div>
           </div>
-        </div>
+        </button>
       </div>
-    </div>
+    </nav>
   );
 }

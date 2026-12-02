@@ -1,10 +1,12 @@
-// Tela de cadastro. Mesmo esqueleto do Login (estilos em auth.css).
+// Tela de cadastro na direção A: perfil primeiro e, à esquerda, o passo a passo
+// depois do cadastro e o "Tenha em mãos". Estilos em auth.css (iguais ao Login).
 // O card não tem altura máxima nem rolagem própria: quem rola é a página.
 import { useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { signup, readApiError } from '@/lib/api';
 import Logo from '@/components/Logo';
+import { LinksLegais } from './6_LegalPage';
 import {
   validarConta,
   validarFazenda,
@@ -32,6 +34,19 @@ function Campo(props: { id: string; label: string; erro?: string; icone?: string
   );
 }
 
+// Lado esquerdo: o que acontece depois do cadastro e o que ter em mãos
+const PASSOS: ReadonlyArray<readonly [string, string]> = [
+  ['Crie a conta e a fazenda', 'Agora, neste formulário. A fazenda pode ficar para depois.'],
+  ['Cadastre os lotes', 'Nome, área e a cultura de cada um (manga ou uva).'],
+  ['Ligue o kit ESP32 no lote', 'Ele mede temperatura e umidade do ar a cada 15 segundos.'],
+  ['Acompanhe os alertas', 'Fora da faixa da cultura, o painel avisa e mostra a janela de colheita.'],
+];
+const TENHA_EM_MAOS: ReadonlyArray<readonly [string, string]> = [
+  ['mail', 'Um e-mail e uma senha de pelo menos 6 caracteres'],
+  ['location_on', 'Município, área (ha) e a localização da fazenda (o GPS do celular preenche)'],
+  ['key', 'Técnico de campo: o código de convite da coordenação'],
+];
+
 /** Props de acessibilidade do input conforme o erro do campo */
 function a11y(id: string, erro?: string) {
   return { id, 'aria-invalid': erro ? true : undefined, 'aria-describedby': erro ? `${id}-erro` : undefined };
@@ -42,6 +57,8 @@ export default function SignupPage() {
   const { user, ready, login } = useAuth();
   const [role, setRole] = useState<'proprietario' | 'tecnico'>('proprietario');
   const [cad, setCad] = useState({ nome: '', email: '', senha: '' });
+  // Código combinado com a coordenação; só o técnico precisa
+  const [convite, setConvite] = useState('');
   // Proprietário escolhe cadastrar a fazenda agora ou deixar para depois
   const [fazendaAgora, setFazendaAgora] = useState(true);
   const [fazenda, setFazenda] = useState<FazendaForm>(fazendaVazia);
@@ -96,6 +113,7 @@ export default function SignupPage() {
     // 1) Validação no próprio navegador antes de chamar a API
     const novosErros: Erros = {
       ...validarConta(cad),
+      ...(role === 'tecnico' && convite.trim() === '' ? { convite: 'Informe o código de convite' } : {}),
       ...(vaiCadastrarFazenda ? validarFazenda(fazenda) : {}),
     };
     setErros(novosErros);
@@ -113,6 +131,7 @@ export default function SignupPage() {
         email: cad.email.trim(),
         senha: cad.senha,
         role,
+        convite: role === 'tecnico' ? convite.trim() : undefined,
         fazenda: vaiCadastrarFazenda ? fazendaParaApi(fazenda) : undefined,
       });
       login(novo);
@@ -131,57 +150,56 @@ export default function SignupPage() {
   if (ready && user && !enviando) return <Navigate to="/dashboard" replace />;
 
   return (
-    <div className="hp-auth hp-auth--signup hp-page-in" style={{ backgroundImage: "url('/images/signup-bg.jpg')" }}>
-      <div className="hp-auth-scrim" />
+    <div className="hp-auth hp-auth--signup hp-page-in">
       <div className="hp-auth-shell">
         <header className="hp-auth-top">
           <Link to="/" className="hp-auth-logo" aria-label="HarvestPoint: voltar para a página inicial">
             <Logo size={36} textColor="#FFFFFF" />
           </Link>
-          <nav className="hp-auth-acoes" aria-label="Conta">
-            <span className="hp-auth-status">Plataforma ativa no Vale do São Francisco</span>
-            <Link to="/login" className="hp-auth-btn-ghost">Entrar</Link>
-          </nav>
+          <span className="hp-auth-topo-dir">
+            <LinksLegais claro />
+            <Link to="/login" className="hp-auth-topo-link">
+              <span className="hp-auth-topo-pre">Já tem conta?</span> <b>Entrar</b>
+            </Link>
+          </span>
         </header>
 
-        <main className="hp-auth-main">
-          <section className="hp-auth-hero" aria-label="Sobre o HarvestPoint">
-            <div className="hp-auth-sobrelinha">HARVESTPOINT · PROJETO INTEGRADOR</div>
-            <h1 className="hp-auth-h1">
-              Gestão da safra no <em>Vale do São Francisco</em>.
-            </h1>
-            <p className="hp-auth-p" style={{ maxWidth: '440px' }}>
-              Monitore temperatura e umidade com o ESP32, cruze com a previsão do Open-Meteo e planeje a janela de exportação.
-            </p>
-            <ul className="hp-auth-lista">
-              <li>Integração direta com o kit IoT ESP32</li>
-              <li>Câmbio PTAX (Banco Central) e dados do Comex Stat</li>
-              <li>Janela de colheita estimada por lote</li>
-            </ul>
+        <main className="hp-auth-main hp-auth-main--topo">
+          <section className="hp-auth-esq" aria-label="Como funciona depois do cadastro">
+            <div className="hp-auth-sobrelinha">Comece pela próxima safra</div>
+            <h1 className="hp-auth-h1">Crie sua conta.</h1>
+            <p className="hp-auth-p">Em poucos minutos você cadastra a fazenda e começa a acompanhar cada lote.</p>
+
+            <ol className="hp-auth-passos">
+              {PASSOS.map(([titulo, texto], i) => (
+                <li key={titulo} className={`hp-auth-passo${i === 0 ? ' agora' : ''}`}>
+                  <span className="hp-auth-passo-n" aria-hidden="true">{i + 1}</span>
+                  <div>
+                    <b>{titulo}</b>
+                    <span>{texto}</span>
+                  </div>
+                </li>
+              ))}
+            </ol>
+
+            <div className="hp-auth-caixa">
+              <div className="hp-auth-caixa-t">Tenha em mãos</div>
+              <ul>
+                {TENHA_EM_MAOS.map(([icone, texto]) => (
+                  <li key={icone}><span className="hp-auth-ic" aria-hidden="true">{icone}</span>{texto}</li>
+                ))}
+              </ul>
+            </div>
           </section>
 
           <form className="hp-auth-card" onSubmit={criarConta} noValidate aria-labelledby="cad-titulo">
-            <div className="hp-auth-card-icone">
-              <Logo size={32} showText={false} />
-            </div>
-            <h2 id="cad-titulo" className="hp-auth-card-titulo">Criar sua conta</h2>
-            <p className="hp-auth-card-sub">Acompanhe clima, sensores, lotes e janelas de colheita.</p>
+            <h2 id="cad-titulo" className="hp-auth-card-titulo">Criar conta</h2>
+            <p className="hp-auth-card-sub" id="cad-perfil">Primeiro, como você vai usar o HarvestPoint?</p>
 
-            <Campo id="cad-nome" label="Nome completo" erro={erros.nome}>
-              <input {...a11y('cad-nome', erros.nome)} type="text" autoComplete="name" placeholder="Seu nome" value={cad.nome} onChange={onCad('nome')} />
-            </Campo>
-            <Campo id="cad-email" label="E-mail profissional" erro={erros.email} icone="mail">
-              <input {...a11y('cad-email', erros.email)} type="email" autoComplete="email" placeholder="seu@email.com" value={cad.email} onChange={onCad('email')} />
-            </Campo>
-            <Campo id="cad-senha" label="Senha" erro={erros.senha} icone="lock">
-              <input {...a11y('cad-senha', erros.senha)} type="password" autoComplete="new-password" placeholder="Mínimo 6 caracteres" value={cad.senha} onChange={onCad('senha')} />
-            </Campo>
-
-            <div className="hp-auth-secao" id="cad-perfil">QUAL SUA FUNÇÃO NO CAMPO</div>
             <div className="hp-auth-perfis" role="radiogroup" aria-labelledby="cad-perfil">
               {([
                 ['proprietario', 'potted_plant', 'Proprietário', 'Gestor da fazenda'],
-                ['tecnico', 'engineering', 'Técnico de campo', 'Operação e telemetria'],
+                ['tecnico', 'engineering', 'Técnico de campo', 'Com código de convite'],
               ] as const).map(([valor, icone, nome, desc]) => (
                 <button
                   key={valor}
@@ -191,24 +209,50 @@ export default function SignupPage() {
                   className="hp-auth-perfil"
                   onClick={() => escolherPerfil(valor)}
                 >
-                  <span className="hp-auth-ic" aria-hidden="true" style={{ fontSize: '20px', color: role === valor ? '#4A6950' : '#8B8D82' }}>{icone}</span>
+                  <span className="hp-auth-ic" aria-hidden="true">{icone}</span>
                   <span className="hp-auth-perfil-nome">{nome}</span>
                   <span className="hp-auth-perfil-desc">{desc}</span>
                 </button>
               ))}
             </div>
 
+            <Campo id="cad-nome" label="Nome completo" erro={erros.nome}>
+              <input {...a11y('cad-nome', erros.nome)} type="text" autoComplete="name" placeholder="Seu nome" value={cad.nome} onChange={onCad('nome')} />
+            </Campo>
+            <div className="hp-auth-grade hp-auth-grade--conta">
+              <Campo id="cad-email" label="E-mail" erro={erros.email} icone="mail">
+                <input {...a11y('cad-email', erros.email)} type="email" autoComplete="email" placeholder="seu@email.com" value={cad.email} onChange={onCad('email')} />
+              </Campo>
+              <Campo id="cad-senha" label="Senha" erro={erros.senha} icone="lock">
+                <input {...a11y('cad-senha', erros.senha)} type="password" autoComplete="new-password" placeholder="Mín. 6 caracteres" value={cad.senha} onChange={onCad('senha')} />
+              </Campo>
+            </div>
+
             {role === 'tecnico' ? (
-              <div className="hp-auth-dica">
-                O técnico acompanha todas as propriedades cadastradas na plataforma, então não precisa informar uma fazenda.
+              <div className="hp-auth-bloco">
+                <Campo id="cad-convite" label="Código de convite" erro={erros.convite} icone="key">
+                  <input
+                    {...a11y('cad-convite', erros.convite)}
+                    type="text"
+                    autoComplete="off"
+                    placeholder="Código recebido da coordenação"
+                    value={convite}
+                    onChange={(e) => {
+                      setConvite(e.target.value);
+                      setErros((er) => ({ ...er, convite: '' }));
+                      setErroGeral('');
+                    }}
+                  />
+                </Campo>
+                <div className="hp-auth-dica">O técnico vê todas as propriedades, por isso o cadastro precisa do convite.</div>
               </div>
             ) : (
-              <div style={{ marginTop: '18px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
-                  <div style={{ fontSize: '13px', fontWeight: 600, color: '#1F211D' }} id="cad-fazenda">Sua fazenda</div>
+              <div className="hp-auth-bloco">
+                <div className="hp-auth-bloco-topo">
+                  <div className="hp-auth-secao" id="cad-fazenda">Sua fazenda</div>
                   <div className="hp-auth-alterna" role="group" aria-labelledby="cad-fazenda">
                     <button type="button" aria-pressed={fazendaAgora} onClick={() => setFazendaAgora(true)}>Cadastrar agora</button>
-                    <button type="button" aria-pressed={!fazendaAgora} onClick={() => setFazendaAgora(false)}>Deixar para depois</button>
+                    <button type="button" aria-pressed={!fazendaAgora} onClick={() => setFazendaAgora(false)}>Depois</button>
                   </div>
                 </div>
 
@@ -234,8 +278,8 @@ export default function SignupPage() {
                       </Campo>
                     </div>
                     <button type="button" className="hp-auth-link-btn" onClick={usarMinhaLocalizacao} disabled={localizando} style={{ marginTop: '12px' }}>
-                      <span className="hp-auth-ic" aria-hidden="true" style={{ fontSize: '16px', color: 'inherit' }}>my_location</span>
-                      {localizando ? 'Buscando coordenadas GPS...' : 'Usar minha localização atual (GPS)'}
+                      <span className="hp-auth-ic" aria-hidden="true" style={{ fontSize: '18px', color: 'inherit' }}>my_location</span>
+                      {localizando ? 'Buscando a localização…' : 'Usar minha localização (GPS)'}
                     </button>
                   </>
                 ) : (
@@ -258,8 +302,9 @@ export default function SignupPage() {
             ) : null}
 
             <button type="submit" className="hp-auth-btn" disabled={enviando}>
-              {enviando ? 'Criando sua conta...' : 'Criar conta'}
+              {enviando ? 'Criando conta…' : 'Criar conta'}
             </button>
+            <p className="hp-auth-termos">Ao criar a conta, você concorda com os <Link to="/termos">Termos de Uso</Link> e a <Link to="/privacidade">Política de Privacidade</Link>.</p>
 
             <div className="hp-auth-rodape-card">
               Já tem uma conta? <Link to="/login">Entrar</Link>
@@ -269,7 +314,7 @@ export default function SignupPage() {
 
         <footer className="hp-auth-foot">
           <span>© 2026 HarvestPoint · Vale do São Francisco</span>
-          <span>Projeto Integrador</span>
+          <LinksLegais claro />
         </footer>
       </div>
     </div>
