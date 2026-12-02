@@ -7,7 +7,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://troque-pela-url-do-backend.invalid/api/:path*"
+      "destination": "https://backend-devj.onrender.com/api/:path*"
     },
     {
       "source": "/(.*)",
