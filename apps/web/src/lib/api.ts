@@ -682,3 +682,179 @@ export async function redefinirSenha(token: string, senha: string) {
   const { data } = await api.post<{ message: string }>('/auth/senha/redefinir', { token, senha });
   return data;
 }
+
+// ---------- Módulo de Data Science & Recomendações (Backend-IA via Rails) ----------
+export interface EstatisticaVariavelIA {
+  media: number | null;
+  minima: number | null;
+  maxima: number | null;
+  mediana: number | null;
+  desvio_padrao: number | null;
+  amplitude: number | null;
+}
+
+export interface PontoSerieDiariaIA {
+  dia: string;
+  temperatura_media: number;
+  temperatura_min: number;
+  temperatura_max: number;
+  umidade_media: number;
+  umidade_min: number;
+  umidade_max: number;
+  amplitude_termica: number;
+  leituras: number;
+  atipico: boolean;
+  motivos_atipicos: string[];
+}
+
+export interface ComparativoEntidadeIA {
+  id: number;
+  nome: string;
+  contexto?: string | null;
+  total_leituras: number;
+  temperatura_media: number | null;
+  temperatura_min: number | null;
+  temperatura_max: number | null;
+  umidade_media: number | null;
+  umidade_min: number | null;
+  umidade_max: number | null;
+  pct_dentro_faixa: number | null;
+  eventos_extremos: number;
+}
+
+export interface RiscoClimaticoIA {
+  lote_id?: number | null;
+  lote_nome?: string | null;
+  propriedade_nome?: string | null;
+  cultura?: string | null;
+  tipo: string;
+  severidade: 'baixo' | 'medio' | 'alto';
+  indicador_observado: string;
+  descricao: string;
+  fonte_regra: string;
+}
+
+export interface QualidadeDadosIA {
+  origem_dados: string;
+  dados_sinteticos: boolean;
+  total_leituras_recebidas: number;
+  total_leituras_validas: number;
+  total_leituras_filtradas: number;
+  total_leituras_descartadas: number;
+  taxa_aproveitamento_pct: number;
+  eventos_extremos_preservados: number;
+  descartes_por_categoria: Record<string, number>;
+  alertas_qualidade: string[];
+  limitacoes_estrutura: string[];
+}
+
+export interface AnaliseClimaticaIA {
+  periodo_analisado: {
+    inicio: string | null;
+    fim: string | null;
+    dias_com_leitura: number;
+    total_leituras: number;
+    fuso_horario: string;
+  };
+  temperatura: EstatisticaVariavelIA;
+  umidade: EstatisticaVariavelIA;
+  pct_dentro_faixa_temp: number | null;
+  pct_dentro_faixa_umid: number | null;
+  pct_conforto_geral: number | null;
+  serie_diaria: PontoSerieDiariaIA[];
+  comparativo_propriedades: ComparativoEntidadeIA[];
+  comparativo_lotes: ComparativoEntidadeIA[];
+  periodos_atipicos: PontoSerieDiariaIA[];
+  riscos_identificados: RiscoClimaticoIA[];
+}
+
+export interface RecomendacaoColheitaIA {
+  lote_id: number;
+  lote_nome: string;
+  propriedade_nome?: string | null;
+  cultura: string;
+  data_plantio?: string | null;
+  previsao_colheita_cadastrada?: string | null;
+  periodo_recomendado: {
+    data_inicio: string | null;
+    data_fim: string | null;
+    situacao: string;
+  };
+  classificacao: 'favoravel' | 'atencao' | 'desfavoravel';
+  score_climatico: number | null;
+  determina_maturacao_real: boolean;
+  indicadores_utilizados: Record<string, unknown>;
+  justificativa: string;
+  data_analise: string;
+  dados_suficientes: boolean;
+  limitacoes: string[];
+  regra_referencia: string;
+}
+
+export interface RecomendacaoExportacaoIA {
+  produto_analisado: string;
+  lote_id: number;
+  lote_nome: string;
+  propriedade_nome?: string | null;
+  area_ha?: number | null;
+  producao_estimada_kg?: number | null;
+  previsao_colheita?: string | null;
+  classificacao_colheita?: string | null;
+  mercado_destino_considerado?: string | null;
+  destinos_alternativos: { pais: string; participacao_pct: number; kg_12m: number; fob_usd_12m: number }[];
+  preco_referencia_local?: { preco_medio: number; moeda: string; data_cotacao: string; fonte: string } | null;
+  preco_referencia_exportacao?: { preco_usd_kg: number; preco_brl_kg: number | null; taxa_ptax_venda: number | null; fonte: string } | null;
+  modalidade_logistica?: string | null;
+  saidas_logisticas_principais: { local: string; participacao_pct: number; kg: number }[];
+  custo_estimado?: { custo_brl_kg?: number | null; custo_total_brl?: number | null; modal?: string | null } | null;
+  prazo_estimado_dias?: number | null;
+  compatibilidade: 'favoravel' | 'atencao' | 'desfavoravel' | 'incompleta';
+  recomendacao_incompleta: boolean;
+  indicadores_influentes: Record<string, unknown>;
+  justificativa: string;
+  data_analise: string;
+  informacoes_ausentes: string[];
+  limitacoes: string[];
+}
+
+export interface AnaliseInteligenciaResponse {
+  data_analise: string;
+  origem_dados: string;
+  dados_sinteticos: boolean;
+  filtros_aplicados: {
+    propriedade_id?: number | null;
+    cultura_id?: number | null;
+    lote_id?: number | null;
+    data_inicio?: string | null;
+    data_fim?: string | null;
+    dias?: number | null;
+  };
+  qualidade_dados: QualidadeDadosIA;
+  analise_climatica: AnaliseClimaticaIA;
+  recomendacoes_colheita: RecomendacaoColheitaIA[];
+  recomendacoes_exportacao: RecomendacaoExportacaoIA[];
+}
+
+export async function fetchAnaliseInteligencia(params?: {
+  propriedade_id?: number | null;
+  cultura_id?: number | null;
+  lote_id?: number | null;
+  dias?: number | null;
+  data_inicio?: string;
+  data_fim?: string;
+  modo?: 'real' | 'sintetico';
+}) {
+  const clean: Record<string, string | number> = {};
+  if (params?.propriedade_id) clean.propriedade_id = params.propriedade_id;
+  if (params?.cultura_id) clean.cultura_id = params.cultura_id;
+  if (params?.lote_id) clean.lote_id = params.lote_id;
+  if (params?.dias) clean.dias = params.dias;
+  if (params?.data_inicio) clean.data_inicio = params.data_inicio;
+  if (params?.data_fim) clean.data_fim = params.data_fim;
+  if (params?.modo === 'sintetico') clean.modo = 'sintetico';
+
+  const { data } = await api.get<{ data: AnaliseInteligenciaResponse }>('/inteligencia/analise', {
+    params: clean,
+  });
+  return data.data;
+}
