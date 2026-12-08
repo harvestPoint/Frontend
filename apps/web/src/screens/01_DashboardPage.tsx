@@ -19,6 +19,7 @@ import {
   type Lote,
 } from '@/lib/api';
 import ClimaComparativo from '@/components/ClimaComparativo';
+import PainelDataScience from '@/components/PainelDataScience';
 import Botao from '@/components/ui/Botao';
 import SeloStatus, { type TipoSelo } from '@/components/ui/SeloStatus';
 import Esqueleto from '@/components/ui/Esqueleto';
@@ -602,6 +603,15 @@ export default function DashboardPage() {
           </div>
         )}
       </section>
+
+      {/* Módulo de Data Science e Recomendações de Colheita e Exportação */}
+      <div data-anima style={ordem(12)}>
+        <PainelDataScience
+          propriedades={propriedades}
+          propriedadeSelecionadaId={selected?.id ?? null}
+          lotes={lotes}
+        />
+      </div>
     </Animado>
   );
 }

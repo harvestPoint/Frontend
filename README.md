@@ -275,6 +275,7 @@ O arquivo `api.ts` exporta funções tipadas para cada recurso:
 | `listMercado()`               | `GET /mercado`                    |
 | `listClima(propId?)`          | `GET /clima`                      |
 | `listUsuarios(tipo?)`         | `GET /usuarios`                   |
+| `fetchAnaliseInteligencia(p)` | `GET /inteligencia/analise`       |
 
 ### Utilitários de formatação
 
@@ -354,6 +355,19 @@ Execute dentro de `Frontend/apps/web/`:
 | `npm run build`   | Compila TypeScript e gera build de produção em `dist/`  |
 | `npm run preview` | Serve o build de produção localmente para validação      |
 | `npm run lint`    | Executa o linter OXLint no código TypeScript/React       |
+| `npm test`        | Executa testes unitários em Node (`tests/*.test.ts`)     |
+
+---
+
+## Módulo de Data Science no Dashboard
+
+O componente [`PainelDataScience`](./apps/web/src/components/PainelDataScience.tsx) é integrado ao [`01_DashboardPage.tsx`](./apps/web/src/screens/01_DashboardPage.tsx) e consome `GET /api/inteligencia/analise` (orquestrado pelo Rails junto ao `Backend-IA`), exibindo:
+
+- Filtros por **propriedade**, **cultura**, **lote** e **período** (`7d`, `30d`, `90d`).
+- **Análise Climática**: média/mínima/máxima de temperatura e umidade, gráfico histórico diário, qualidade do pipeline (válidas vs. descartadas) e situações de risco.
+- **Recomendação de Colheita**: classificação (`Favorável`, `Atenção`, `Desfavorável`), período, justificativa, indicadores e aviso explícito de que não comprova maturação fisiológica dos frutos.
+- **Recomendação de Exportação**: destino Comex Stat, preços locais/FOB, modalidade logística, custos/prazos quando disponíveis e destaque de lacunas quando houver dados ausentes.
+- Alternância explícita para simulação sintética (`modo=sintetico`) com banner visual identificador.
 
 ---
 

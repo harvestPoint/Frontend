@@ -10,7 +10,10 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      '/api': 'https://backend-devj.onrender.com',
+      '/api': {
+        target: 'http://localhost:3333',
+        changeOrigin: true,
+      },
     },
   },
 })
